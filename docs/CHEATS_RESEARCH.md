@@ -42,3 +42,14 @@ The SDK's `MemoryFieldWrapper` abstracts PC process memory; that does not make t
 ## What the public sources establish (and do not)
 
 The available public PC trainer sources confirm the cheat semantics and PC addresses, but I did not find a source-backed Xbox 360 XEX address or symbol for the NOS/Speedbreaker globals, nor a verified active-profile money field. The checked-out runtime source does not include the player's original `default.xex` or generated `ppc/` translation output in this branch, so byte-level cross-reference/disassembly cannot be honestly completed from this repository snapshot alone. The address search remains blocked on examining a legally supplied matching XEX (USA/PAL) and correlating data references with the relevant game logic.
+
+
+## Xbox 360 trainer cross-check (historical, not address proof)
+
+A public TeamXPG Xbox 360 trainer thread for Title ID `454107D9` lists the exact feature families **Infinite Nitro**, **Infinite Money**, **Infinite SpeedBreaker/Slow-MO**, and **Max Money**. Its post identifies Media ID `23801945` and says it requires Title Update 1; it also notes the posted build was NTSC and a separate PAL trainer existed. This is strong confirmation that the requested cheats were implemented on-console, but the trainer is distributed as a compiled `.xex`, not source or a documented patch table. The post therefore supplies no inspectable, trustworthy guest addresses for this branch and must not be used to guess them.
+
+Reference: [TeamXPG NFS MW 2005 Xbox 360 trainer thread](https://www.xpgamesaves.com/threads/trainer-need-for-speed-most-wanted-2005-teamxpg.72911/).
+
+A separate 360Haven trainer page describes a Max Money option that works from the first-car selection stage. That is a useful test-stage clue for money UI/profile behavior, but it does not establish a numeric ceiling, field width, or save-safe write method.
+
+**Research conclusion:** there is now historical Xbox 360 evidence for the desired functionality, but not a source-verifiable implementation target. The trainer's TU/media-ID-specific binary could be reverse-engineered as a reference only if obtained independently and legally; it is not part of this repository and was not downloaded or modified. The preferred next route remains disassembly/data-reference analysis of the user's matching XEX, followed by checking whether the trainer's title update changes the relevant code/data layout.
