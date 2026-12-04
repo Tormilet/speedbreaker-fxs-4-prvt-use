@@ -53,3 +53,21 @@ Reference: [TeamXPG NFS MW 2005 Xbox 360 trainer thread](https://www.xpgamesaves
 A separate 360Haven trainer page describes a Max Money option that works from the first-car selection stage. That is a useful test-stage clue for money UI/profile behavior, but it does not establish a numeric ceiling, field width, or save-safe write method.
 
 **Research conclusion:** there is now historical Xbox 360 evidence for the desired functionality, but not a source-verifiable implementation target. The trainer's TU/media-ID-specific binary could be reverse-engineered as a reference only if obtained independently and legally; it is not part of this repository and was not downloaded or modified. The preferred next route remains disassembly/data-reference analysis of the user's matching XEX, followed by checking whether the trainer's title update changes the relevant code/data layout.
+
+
+## User-supplied Xbox 360 trainer binaries (examined)
+
+The user supplied `Trainer.xex` and `Trainer_Loader.xex`. They are XEX2 containers (both begin with `XEX2`), not PC trainer executables.
+
+| Artifact | Size | SHA-256 | Image base | Entry point |
+|---|---:|---|---:|---:|
+| `Trainer.xex` | 57,344 bytes | `463f00ff6e30b8125ffdb69379435c66aa0e48419c4cb0d1f9884bfc13f6e67f` | `0x91900000` | `0x9190C8C8` |
+| `Trainer_Loader.xex` | 102,400 bytes | `eba466ee8a56d72332e14e39e2cc3d8da259db74a349e32f9a99d263c11d4b1d` | `0x82000000` | `0x820105F8` |
+
+The trainer's import/header strings include `Trainer.dll`, `xam.xex`, `xboxkrnl.exe`, `XAPILIB`, `XBOXKRNL`, `LIBCMT`, and `D3D9`; the loader imports `xam.xex` and `xboxkrnl.exe` and has the corresponding system-library names. The files do not expose cheat names or patch addresses as readable ASCII strings. Their raw image payload at file offset `0x1000` is not directly readable PPC source; static analysis requires proper XEX image extraction/decryption/decompression and PPC disassembly (e.g. XexTool plus an Xbox XEX loader in IDA/Ghidra). Those tools are not installed in the current execution environment, and network access from the local analysis container is unavailable, so I have not claimed to have recovered any patch sites from these binaries.
+
+The matching TeamXPG post's instructions say to launch `Trainer_Loader.xex`, then the game, and open the trainer with **Start+Back** or **Back+D-pad Up**. This is the original Xbox 360 trainer's chord, not an F1 hotkey. SpeedBreaker's existing PC UI already opens its settings with F1 (or Back+Start on a controller); the project-side cheat panel should be reachable there, but it must not present nonfunctional toggles before the actual game patch/write paths are established.
+
+## Requested feature scope
+
+Target parity from the supplied trainer: **Infinite Nitro**, **Infinite Money**, **Infinite SpeedBreaker/Slow-MO**, **Max Money**, and **Max Bounty**. The first three require locating and safely enforcing the relevant game state/code paths; the last two require separately identifying bounty and career-wallet fields and their lifecycle/save semantics. Infinite Money and Max Money are distinct trainer options and must not be conflated. No guessed guest addresses, PC VAs, or opaque trainer payload execution are acceptable substitutes for verified native runtime implementation.
