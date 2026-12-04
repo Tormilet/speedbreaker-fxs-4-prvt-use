@@ -2,16 +2,20 @@
 
 Status: research only; this file does not enable cheats.
 
+## PC-version reference globals (not yet mapped to the Xbox 360 XEX)
+
+The NFSPluginSDK header and a separate PC reverse-engineering project corroborate these **PC `speed.exe` virtual addresses**:
+
+- `Tweak_InfiniteNOS`: bool at `0x00937804`
+- `Tweak_InfiniteRaceBreaker`: bool at `0x00988E1C`
+
+References: [NFSPluginSDK MW05.h](https://github.com/berkayylmao/NFSPluginSDK/blob/master/NFSPluginSDK/Game.MW05/MW05.h), [independent mod recipes](https://github.com/s-b-repo/nfsmw-2005-re/blob/main/docs/MOD_RECIPES.md), [reference trainer](https://github.com/s-b-repo/nfsmw-2005-re/blob/main/mods/infinite_trainer/nfsmw_trainer.c).
+
+**Important platform correction:** those are PC `speed.exe` addresses (the PC PE image-base layout), not verified Xbox 360 guest addresses. SpeedBreaker loads and recompiles the Xbox 360 `default.xex`; its guest image is mapped in a different address space/layout. Treating `0x937804` or `0x988E1C` as XEX guest offsets would be unsafe and likely wrong. These are research leads only; no direct write should be made to them in SpeedBreaker.
+
 ## Verified candidate globals
 
-The NFSPluginSDK MW05 header identifies these fields in its game's Variables namespace:
-
-- `Tweak_InfiniteNOS`: bool at guest address `0x937804`
-- `Tweak_InfiniteRaceBreaker`: bool at guest address `0x988E1C`
-
-Source: https://github.com/berkayylmao/NFSPluginSDK/blob/master/NFSPluginSDK/Game.MW05/MW05.h
-
-The SDK's `MemoryFieldWrapper` uses guest-memory access through its MemoryEditor abstraction; these values should be treated as Xbox 360 guest addresses, not host pointers. SpeedBreaker maps guest memory as `g_memory.base + guest_address`. The current runtime's region system translates USA guest addresses for PAL releases through `region::Addr()`; before writing either field, confirm whether these data addresses are represented in the PAL tables or are identical across the supported builds.
+The SDK's `MemoryFieldWrapper` abstracts PC process memory; that does not make these addresses portable to the Xbox 360 XEX. SpeedBreaker guest memory is `g_memory.base + guest_address`, and the regional translator maps Xbox executable addresses, so the Xbox-specific globals must be found in the XEX/recompiled map before use.
 
 ## Implementation constraints
 
@@ -22,7 +26,7 @@ The SDK's `MemoryFieldWrapper` uses guest-memory access through its MemoryEditor
 
 ## Next steps
 
-1. Trace the SDK's MemoryEditor mapping and verify these two globals against the USA XEX and PAL variants.
+1. Locate the corresponding Xbox 360 globals in the USA `default.xex` and validate PAL equivalents (do not reuse PC VAs).
 2. Identify a stable runtime tick or guest hook to enforce the two bools.
 3. Find the active career money field and its save semantics before implementing money actions.
 4. Add settings schema/menu entries only alongside working consumers and tests.
