@@ -46,6 +46,7 @@
 
 #include <cerrno>
 #include <csignal>
+#include <fstream>
 #include <map>
 #ifndef _WIN32
 #include <unistd.h>
@@ -616,6 +617,28 @@ int main(int argc, char** argv)
         return 1;
     }
     memcpy(g_memory.Translate(image.base), image.data.get(), image.size);
+
+    // Optional diagnostic: export the loaded guest image after XEX processing.
+    // The dump is the in-memory image, not the encrypted/compressed XEX container.
+    if (const char* dumpPath = std::getenv("NFSMW_DUMP_IMAGE"); dumpPath && *dumpPath)
+    {
+        std::ofstream dump(dumpPath, std::ios::binary | std::ios::trunc);
+        if (!dump)
+        {
+            fprintf(stderr, "[loader] cannot create image dump: %s\n", dumpPath);
+        }
+        else
+        {
+            const auto* loadedImage = static_cast<const char*>(g_memory.Translate(image.base));
+            dump.write(loadedImage, static_cast<std::streamsize>(image.size));
+            dump.flush();
+            if (dump.good())
+                fprintf(stderr, "[loader] dumped loaded image: base %08zX, size %zX, file %s\n",
+                    image.base, image.size, dumpPath);
+            else
+                fprintf(stderr, "[loader] image dump write failed: %s\n", dumpPath);
+        }
+    }
     fprintf(stderr, "[loader] image %08zX-%08zX, entry %08zX\n", image.base, image.base + image.size, image.entry_point);
 
     // Which game files this is, then the whole system summary for the log.
