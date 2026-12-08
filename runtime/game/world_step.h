@@ -82,4 +82,58 @@ namespace game::world_step
             return gameSeconds > 0 ? double(steps) / gameSeconds : 0;
         }
     };
+
+    // One stretch of slow motion (the Speedbreaker, a crash's or a pursuit's
+    // slow motion), told from each world step's sim time: its time scale is
+    // dt / step. Timed in game time (steps * step), so a run at 60 and one at
+    // 120 compare exactly, without a stopwatch.
+    struct SlowMotion
+    {
+        static constexpr double kSlow = 0.999;  // below this, the world is slowed
+
+        struct Summary
+        {
+            double seconds = 0;      // game time it lasted
+            double simSeconds = 0;   // the sim time it added
+            double minScale = 1;
+            double rampIn = 0;       // game time from its start to its lowest scale
+            double rampOut = 0;      // from the last step at its lowest to its end
+            uint64_t steps = 0;
+        };
+
+        bool active = false;
+        Summary cur;
+        uint64_t lastMinStep = 0;
+
+        // Each step's scale and length; true (and `done`) when a stretch ends.
+        bool Feed(double scale, double step, Summary& done)
+        {
+            if (scale < kSlow)
+            {
+                if (!active)
+                {
+                    active = true;
+                    cur = {};
+                    lastMinStep = 0;
+                }
+                cur.steps++;
+                cur.seconds += step;
+                cur.simSeconds += scale * step;
+                if (scale < cur.minScale - 1e-6)
+                {
+                    cur.minScale = scale;
+                    cur.rampIn = cur.seconds - step;
+                }
+                if (scale <= cur.minScale + 1e-6)
+                    lastMinStep = cur.steps;
+                return false;
+            }
+            if (!active)
+                return false;
+            active = false;
+            cur.rampOut = double(cur.steps - lastMinStep) * step;
+            done = cur;
+            return true;
+        }
+    };
 }
