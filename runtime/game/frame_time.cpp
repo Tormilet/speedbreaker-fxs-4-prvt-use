@@ -102,6 +102,8 @@ namespace
     }();
     const bool s_stepLog = game::world_step::ParseHz(s_stepEnv) != 0;
     game::world_step::Window s_stepWindow;  // main thread only
+    game::world_step::SlowMotion s_slowMotion;  // main thread only
+    double s_stepLength = 0;  // the stepper's step, as built (WorldStepLength)
     double s_stepWindowStartMs = -1;
     // The steps a frame may run: the runner's cap.
     uint32_t StepCap()
@@ -137,8 +139,16 @@ namespace game
 
     void WorldStepTaken(double dt)
     {
-        if (s_stepLog)
-            s_stepWindow.Add(dt);
+        if (!s_stepLog)
+            return;
+        s_stepWindow.Add(dt);
+        // Each stretch of slow motion, timed in game time (world_step.h).
+        game::world_step::SlowMotion::Summary done;
+        if (s_stepLength > 0 && s_slowMotion.Feed(dt / s_stepLength, s_stepLength, done) && done.seconds >= 0.1)
+            fprintf(stderr,
+                "[worldstep] slow motion: %.3f s of game time (%llu steps), scale down to %.3f in %.3f s, back up in "
+                "%.3f s, %.3f s of sim time\n",
+                done.seconds, (unsigned long long)done.steps, done.minScale, done.rampIn, done.rampOut, done.simSeconds);
     }
 }
 
@@ -244,6 +254,7 @@ void WorldStepLength(PPCRegister& f13)
 {
     if (s_stepHz)
         f13.f64 = double(float(1.0 / s_stepHz));
+    s_stepLength = double(float(f13.f64));
     if (s_stepLog)
         fprintf(stderr, "[worldstep] stepper built: step %.6f s\n", f13.f64);
 }
