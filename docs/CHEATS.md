@@ -21,8 +21,9 @@ setting's.
   cops' too; Infinite Nitrous fills only the one of the car you drive (see below). A car it can't
   tell is left alone, and said so once in the log.
 - **Saves.** Cash and bounty are the game's own values: saving with Infinite Money, Max Money or
-  Max Bounty on keeps what they gave. Infinite Money follows one career: loading a save of another
-  career, or starting a new one, gives it that career's own cash (see below), never this one's.
+  Max Bounty on keeps what they gave. Infinite Money gives back spending only: loading a save (of
+  any career, an older one of the same career included) or starting a new career keeps exactly the
+  cash it has (see below). It never makes the cash lower.
 - **The first race.** The bars are found by a scan of the game's memory that takes a few seconds;
   the game reuses its objects from race to race, so after the first race they are found at once.
 - **Releases.** Found on the USA release (default.xex TU1). Money and bounty are in `.data`, at the
@@ -43,11 +44,15 @@ at `0x82A2C684`, its `+0x10`, as `game/fixes.cpp` reads it): the cash at `+0xBC`
 stored total at `+0x41C + 0x8CA0`. Both pointers are checked (aligned, inside the heaps or the
 image) before anything is read through them; before the database exists nothing is written.
 
-**Which career.** Loading a save writes it over the same player settings block, so the block's
-address doesn't tell careers apart. Infinite Money also follows the career's case file name
-(`CareerSettings` `+0x26C`, so the block's `+0x31C`: `MW-1234-NAME`, random, made by
-`sub_822C2718` when a career starts and saved with it): when it changes, what is there is taken as
-it is. Two saves of the same career share it, so loading an older one keeps the newer cash.
+**Which save.** Loading a save writes it over the same player settings block, so the block's address
+doesn't tell saves apart, and a lower cash alone doesn't tell a purchase from a load. A purchase
+changes the cash only; a load changes the career's progress with it. Infinite Money hashes the
+progress each frame: the career's case file name (`CareerSettings` `+0x26C`, so the block's
+`+0x31C`: `MW-1234-NAME`, random, made by `sub_822C2718` when a career starts and saved with it), the
+bounty, the Blacklist place (`+0xB8`) and the special flags (`+0xB4`). When the hash changes, the cash
+there is taken as it is; only a drop with the progress unchanged is given back. Two saves with the
+very same progress differ only by purchases, which the cheat would have given back anyway; the cash
+is never set below what the game holds.
 
 **The bars** are floats from 0 to 1 in objects on the physical heap:
 

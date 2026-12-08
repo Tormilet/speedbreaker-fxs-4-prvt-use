@@ -686,7 +686,7 @@ namespace settings
               .env = "NFSMW_CHEAT_SPEEDBREAKER", .defaultValue = 0 },
             { .id = Id::CheatMoney, .category = Category::Cheats, .type = Type::Bool, .apply = Apply::Live,
               .table = "cheats", .key = "infinite_money", .label = "Infinite Money",
-              .description = "Spending doesn't lower your cash: it comes back after each purchase. Loading a save of another career, or starting a new one, keeps that career's own cash.",
+              .description = "Spending doesn't lower your cash: it comes back after each purchase. Loading a save, or starting a new career, keeps exactly the cash it has; the cash is never made lower.",
               .env = "NFSMW_CHEAT_MONEY", .defaultValue = 0 },
             { .id = Id::CheatMaxMoney, .category = Category::Cheats, .type = Type::Bool, .apply = Apply::Live,
               .table = "cheats", .key = "max_money", .label = "Max Money",

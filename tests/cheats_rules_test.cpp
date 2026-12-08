@@ -109,16 +109,29 @@ namespace
         CHECK(k.Step(0x40000000, c1, 5000) == -1, "back to 5000: nothing to do");
         CHECK(k.Step(0x40000000, c1, 8000) == -1 && k.cash == 8000, "a race's prize is kept");
         CHECK(k.Step(0x40000000, c1, 0) == 8000, "all of it spent: 8000 back");
-        // A save of another career loaded over the same block: its cash is taken as is.
-        CHECK(k.Step(0x40000000, c2, 1200) == -1 && k.cash == 1200, "another career: starts over");
+        // A save loaded over the same block (another career's, or an older one
+        // of this career: its progress differs): its own cash, even if lower.
+        CHECK(k.Step(0x40000000, c2, 1200) == -1 && k.cash == 1200, "another save: exactly its cash");
         CHECK(k.Step(0x40000000, c2, 200) == 1200, "and its spending comes back");
         CHECK(k.Step(0x40001000, c2, 200) == -1 && k.cash == 200, "another block: starts over");
         k.Reset();
-        CHECK(k.settings == 0 && k.career == 0 && k.cash == -1, "reset");
+        CHECK(k.settings == 0 && k.save == 0 && k.cash == -1, "reset");
         CHECK(k.Step(0x40001000, c2, 100) == -1 && k.cash == 100, "after a reset: what's there");
         CHECK(k.Step(0x40001000, c2, -5) == 100, "a negative reading is spending too");
         rules::CashKeeper n;
         CHECK(n.Step(0x40000000, c1, -5) == -1 && n.cash == 0, "a negative first reading counts as 0");
+    }
+
+    void TestSaveId()
+    {
+        // Purchases change only the cash, so the hash stays; a save changes the rest.
+        uint8_t name[rules::kCareerIdBytes] = "MW-4711-TORM";
+        const uint32_t now = rules::Mix(rules::Mix(rules::CareerId(name), 25000), 0x14);
+        const uint32_t older = rules::Mix(rules::Mix(rules::CareerId(name), 18000), 0x14);
+        CHECK(now != older, "an older save of the career: another bounty, another id");
+        CHECK(rules::Mix(rules::Mix(rules::CareerId(name), 25000), 0x14) == now, "the same progress: the same id");
+        CHECK(rules::Mix(rules::Mix(rules::CareerId(name), 25000), 0x15) != now, "another flag: another id");
+        CHECK(rules::Mix(0, 1) != rules::Mix(0, 0x100), "every byte of the word counts");
     }
 
     void TestCareerId()
@@ -313,6 +326,7 @@ int main()
     TestRaised();
     TestCashKeeper();
     TestCareerId();
+    TestSaveId();
     TestFindWords();
     TestDriverClass();
     TestRows();

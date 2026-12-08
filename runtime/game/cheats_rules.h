@@ -63,31 +63,42 @@ namespace cheats::rules
         return h;
     }
 
-    // Infinite Money: spending gives the cash back. The keeper follows one
-    // career in one player's settings block; another block, another career
-    // (a save of another career loaded, a new career started), or a reading
-    // taken while the row was off starts it over at what is there.
+    // Adds a word to a SaveId (FNV-1a over its four bytes).
+    constexpr uint32_t Mix(uint32_t h, uint32_t word)
+    {
+        for (int i = 0; i < 4; i++)
+            h = (h ^ ((word >> (8 * i)) & 0xFF)) * 16777619u;
+        return h;
+    }
+
+    // Infinite Money: spending gives the cash back, and nothing else. A
+    // purchase changes the cash alone; loading a save changes the career's
+    // progress with it (its case file name, bounty, Blacklist place, special
+    // flags: cheats.cpp hashes them into `save`). When `save` changes, the
+    // cash there is taken as it is, so a loaded save, older ones of the same
+    // career included, keeps exactly its own cash. Another block, or a reading
+    // taken while the row was off, starts over the same way.
     struct CashKeeper
     {
         uint32_t settings = 0;  // guest address of the block followed (0: none)
-        uint32_t career = 0;    // CareerId of the career followed
+        uint32_t save = 0;      // the progress hash of the save followed
         int64_t cash = -1;      // the most cash seen in it (-1: none yet)
 
         void Reset()
         {
             settings = 0;
-            career = 0;
+            save = 0;
             cash = -1;
         }
 
         // The cash to write back, or -1 to leave it: the cash lost since the
         // last frame comes back; a gain is kept.
-        int64_t Step(uint32_t block, uint32_t careerId, int32_t now)
+        int64_t Step(uint32_t block, uint32_t saveId, int32_t now)
         {
-            if (block != settings || careerId != career || cash < 0)
+            if (block != settings || saveId != save || cash < 0)
             {
                 settings = block;
-                career = careerId;
+                save = saveId;
                 cash = now < 0 ? 0 : now;
                 return -1;
             }

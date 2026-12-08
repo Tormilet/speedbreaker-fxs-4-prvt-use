@@ -54,6 +54,8 @@ namespace
     // The career's case file name (CareerSettings at +0xB0, its +0x26C; the
     // game makes it in sub_822C2718 when a career starts).
     constexpr uint32_t kCaseFileName = 0xB0 + 0x26C;
+    constexpr uint32_t kSpecialFlags = 0xB0 + 0x4;  // CareerSettings::SpecialFlags
+    constexpr uint32_t kCurrentBin = 0xB0 + 0x8;    // the Blacklist place (a byte)
     constexpr uint32_t kBounty = 0x41C + 0x8CA0;  // the bounty block's stored total
 
     // Infinite Nitrous, Infinite Speedbreaker: the classes and their bars.
@@ -151,10 +153,14 @@ namespace
         }
         if (infinite)
         {
+            // What a loaded save changes besides the cash (rules::CashKeeper).
             uint8_t name[rules::kCareerIdBytes];
             std::memcpy(name, base + player + kCaseFileName, sizeof(name));
-            const uint32_t career = rules::CareerId(name);
-            const int64_t back = s_cash.Step(player, career, int32_t(LoadU32(base, player + kCash)));
+            uint32_t save = rules::CareerId(name);
+            save = rules::Mix(save, LoadU32(base, player + kBounty));
+            save = rules::Mix(save, LoadU32(base, player + kSpecialFlags));
+            save = rules::Mix(save, LoadU32(base, player + kCurrentBin) >> 24);  // a byte
+            const int64_t back = s_cash.Step(player, save, int32_t(LoadU32(base, player + kCash)));
             if (back >= 0)
                 StoreU32(base, player + kCash, uint32_t(back));
         }
