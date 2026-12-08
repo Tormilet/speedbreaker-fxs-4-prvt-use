@@ -558,6 +558,19 @@ namespace report
         s_writer = writer.native_handle();
 #endif
         writer.detach();
+#ifdef __MINGW32__
+        // MinGW-w64's stderr (msvcrt's, written by MinGW's own printf) is
+        // buffered once it's a pipe: lines reached the log only every 4 KB,
+        // stamped late, and the last ones never did. Out every 50 ms.
+        std::thread([] {
+            SetHostThreadName("nfsmw-log-flush");
+            for (;;)
+            {
+                Sleep(50);
+                fflush(stderr);
+            }
+        }).detach();
+#endif
         s_writerStarted.store(true, std::memory_order_release);
         // A return from main() or an exit() (a usage message, "the game
         // isn't installed") ends this thread with the process too: let the
@@ -599,6 +612,9 @@ namespace report
 
     void FlushLog()
     {
+#ifdef __MINGW32__
+        fflush(stderr);  // lines still in the stream's buffer first (above)
+#endif
 #ifdef _WIN32
         if (s_pipeRead < 0 || !s_writerStarted.load(std::memory_order_acquire) || GetCurrentThreadId() == s_writer)
             return;
