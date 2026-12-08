@@ -111,11 +111,27 @@ namespace
         return s_stepHz ? game::world_step::StepCap(s_stepHz) : 6;
     }
 
+
     // Whole vblanks are game time only at the lock's rates: NFSMW_VBLANK_HZ
     // far from 60 keeps game time as measured, in the stepper too.
     bool NearSixty(double vblankMs)
     {
         return vblankMs >= 1000.0 / video::RefreshFit::kMaxHz && vblankMs <= 1000.0 / video::RefreshFit::kMinHz;
+    }
+
+    // The game time a guest vblank stands for, ms (0: frames keep their
+    // measured time): 1/60 s near 60 Hz, as on the console; with the world
+    // step at 1/hz s (NFSMW_WORLD_STEP_HZ) and the guest vblank at about that
+    // rate too (NFSMW_VBLANK_HZ=<hz>: 120 fps, path B's stage 2), one step.
+    double NominalVblankMs(double vblankMs)
+    {
+        if (s_stepHz > 60)
+        {
+            const double stepMs = 1000.0 / s_stepHz;
+            if (std::abs(vblankMs - stepMs) <= stepMs * 0.025)  // the lock's 2.5%, as near 60
+                return stepMs;
+        }
+        return NearSixty(vblankMs) ? 1000.0 / 60.0 : 0.0;
     }
 }
 
@@ -209,7 +225,8 @@ void GameFrameTime(PPCRegister& r3)
     if (!s_enabled)
         return;
     double refreshMs = video::GuestVblank().PeriodNs() / 1e6;
-    if (!NearSixty(refreshMs))
+    const double nominalMs = NominalVblankMs(refreshMs);
+    if (nominalMs <= 0)
     {
         s_whole.Reset();
         return;
@@ -219,7 +236,7 @@ void GameFrameTime(PPCRegister& r3)
     uint64_t given = s_whole.Give(measuredMs, vblanks, refreshMs * divider);
     if (!given)
         return;
-    r3.u64 = uint32_t(std::llround(double(given * divider) * (1000.0 / 60.0) * 65536.0));
+    r3.u64 = uint32_t(std::llround(double(given * divider) * nominalMs * 65536.0));
     s_snapped.fetch_add(1, std::memory_order_relaxed);
     s_line.snapped = true;
     s_line.given = given;
@@ -229,7 +246,7 @@ void GameFrameTime(PPCRegister& r3)
 // the elapsed time in steps (f9 the remainder it joins).
 void WorldStepTime(PPCRegister& f10)
 {
-    if (!s_enabled || !NearSixty(video::GuestVblank().PeriodNs() / 1e6))
+    if (!s_enabled || NominalVblankMs(video::GuestVblank().PeriodNs() / 1e6) <= 0)
         return;
     double k = std::round(f10.f64);
     if (k >= 1 && k <= StepCap() && std::abs(f10.f64 - k) <= 0.05)
@@ -267,4 +284,15 @@ void WorldStepCap(PPCRegister& r11)
 {
     if (s_stepHz)
         r11.u64 = StepCap();
+}
+
+// RealTimeFramesAtLeastOne, before `li r8,1` at 0x823C6724 in AdvanceRealTime
+// (0x823C66C8): a frame that adds no whole 1/60 s to the real-time frame
+// counter [0x828FD86C] (animated textures, shader time, the streamer) adds 1
+// anyway, so above 60 fps it runs fast (2x at 120). With the world step
+// shorter than 1/60 s (NFSMW_WORLD_STEP_HZ over 60: 120 fps) it adds 0, the
+// time kept for the next frame (true: past the li); as FusionFix on the PC.
+bool RealTimeFramesAtLeastOne()
+{
+    return s_stepHz > 60;
 }
