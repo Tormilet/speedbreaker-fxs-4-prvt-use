@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <map>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -160,6 +161,62 @@ namespace
         CHECK(found.empty(), "no bytes: nothing");
     }
 
+    // Whose car: the GetDriverClass getter followed in the game's code.
+    void TestDriverClass()
+    {
+        std::map<uint32_t, uint32_t> mem;
+        auto load = [&](uint32_t at, uint32_t& word) {
+            auto it = mem.find(at);
+            if (it == mem.end())
+                return false;
+            word = it->second;
+            return true;
+        };
+        const uint32_t owner = 0xBBE0D800, vtable = 0x8208AD18, getter = 0x823D2B48;
+        mem[owner] = vtable;
+        mem[vtable + rules::kDriverClassSlot] = getter;
+        // The release's getter: lwz r3,0x9C(r3); blr.
+        mem[getter] = 0x8063009C;
+        mem[getter + 4] = 0x4E800020;
+        mem[owner + 0x9C] = 0;
+        CHECK(rules::DriverClass(owner, load) == rules::kDriverPlayer, "the player");
+        mem[owner + 0x9C] = 3;
+        CHECK(rules::DriverClass(owner, load) == 3, "a racer");
+        mem[owner + 0x9C] = 2;
+        CHECK(rules::DriverClass(owner, load) == 2, "a cop");
+
+        // A this adjustment and a branch to the body (a thunk), then lbz.
+        const uint32_t thunk = 0x82300000, body = 0x82300100;
+        mem[vtable + rules::kDriverClassSlot] = thunk;
+        mem[thunk] = 0x3863FFF8;                    // addi r3,r3,-8
+        mem[thunk + 4] = 0x48000000 | 0xFC;         // b +0xFC -> body
+        mem[body] = 0x88630013;                     // lbz r3,0x13(r3)
+        mem[body + 4] = 0x4E800020;
+        mem[(owner - 8 + 0x13) & ~3u] = 0x00000006;  // the byte at owner + 0xB (the word's last) is 6
+        CHECK(rules::DriverClass(owner, load) == 6, "thunk + lbz: %d", rules::DriverClass(owner, load));
+
+        // li r3,N; blr
+        mem[vtable + rules::kDriverClassSlot] = body + 8;
+        mem[body + 8] = 0x38600001;
+        mem[body + 12] = 0x4E800020;
+        CHECK(rules::DriverClass(owner, load) == 1, "li");
+
+        // Not a getter, unreadable, or nonsense: unknown.
+        mem[body + 8] = 0x7C0802A6;  // mflr r0: a real function
+        CHECK(rules::DriverClass(owner, load) == -1, "a function that isn't a getter");
+        mem[vtable + rules::kDriverClassSlot] = 0x10000000;
+        CHECK(rules::DriverClass(owner, load) == -1, "a slot outside the image");
+        CHECK(rules::DriverClass(0, load) == -1 && rules::DriverClass(0xBBE0D802, load) == -1, "no owner");
+        CHECK(rules::DriverClass(0x40000000, load) == -1, "an owner that can't be read");
+        mem[0x40000000] = 0x00001234;
+        CHECK(rules::DriverClass(0x40000000, load) == -1, "an owner whose first word isn't a vtable");
+        // A loop of branches ends.
+        mem[vtable + rules::kDriverClassSlot] = 0x82300200;
+        mem[0x82300200] = 0x48000000;  // b . (to itself)
+        mem[0x82300204] = 0;
+        CHECK(rules::DriverClass(owner, load) == -1, "a branch loop gives up");
+    }
+
     // The rows: [cheats], five on/off rows on the Cheats page, live, each off
     // by default, each with its variable, and kept by a save.
     void TestRows()
@@ -236,6 +293,7 @@ int main()
     TestRaised();
     TestCashKeeper();
     TestFindWords();
+    TestDriverClass();
     TestRows();
 
     if (g_failures)

@@ -20,8 +20,15 @@
 // compare) and keeps what it finds; each frame, a kept object still of its
 // class with its bar still a fraction gets the bar filled, any other is
 // dropped. The game reuses the objects from race to race, so after the first
-// race they are found at once. Every racer's nitrous is of the same class, so
-// opponents' bars are kept full too.
+// race they are found at once.
+//
+// Every racer's nitrous, the cops' too, is of the same class: Infinite
+// Nitrous fills only the bar whose car the player drives. It asks the car as
+// the game's own nitrous code does (cheats_rules.h, DriverClass): the owner
+// at R + 0x48, its GetDriverClass virtual, whose small getter is read and
+// followed in the game's code rather than called. Asked again whenever the
+// owner changes (the game hands an object to another car between races); a
+// car it can't tell is left alone.
 //
 // Found on the USA release (default.xex TU1). The vtables are .rdata: a PAL
 // release's are the PAL tables' (region::Addr), once survey/region_map.py
@@ -66,17 +73,25 @@ namespace
         Id id;
         uint32_t vtables[2];  // USA addresses
         uint32_t field;       // the bar's offset in the object
+        bool playerOnly = false;  // only the bar of the player's car
         bool on = false;
         uint32_t live[2]{};   // the running release's vtables (region::Addr)
-        std::vector<uint32_t> objects{};
+        struct Followed
+        {
+            uint32_t object;
+            uint32_t owner = 0;  // the owner the driver was read for
+            int driver = -1;     // its driver class (-1: unknown)
+        };
+        std::vector<Followed> objects{};
         size_t reported = 0;  // the count last logged
+        size_t reportedMine = 0;
 
         bool IsClass(uint32_t vtable) const { return vtable == live[0] || vtable == live[1]; }
     };
 
     Bar s_bars[] = {
         { .name = "Infinite Nitrous", .id = Id::CheatNitrous,
-          .vtables = { kNitrousVtable, kDragNitrousVtable }, .field = kNitrousBar },
+          .vtables = { kNitrousVtable, kDragNitrousVtable }, .field = kNitrousBar, .playerOnly = true },
         { .name = "Infinite Speedbreaker", .id = Id::CheatSpeedbreaker,
           .vtables = { kSpeedbreakerVtable, kSpeedbreakerVtable2 }, .field = kSpeedbreakerBar },
     };
@@ -141,16 +156,46 @@ namespace
 
     // Fills the bars of the objects followed; drops those no longer of
     // their class or whose bar isn't a fraction any more (freed, reused).
+    bool LoadWord(uint8_t* base, uint32_t at, uint32_t& word)
+    {
+        // Guest addresses only: the image and the heaps (the host maps all of them).
+        if (at < 0x10000000u || at >= 0xC0000000u)
+            return false;
+        word = LoadU32(base, at);
+        return true;
+    }
+
+    // Whether the bar's car is the player's; the driver is read again when
+    // the object's owner changed.
+    bool IsPlayers(uint8_t* base, Bar::Followed& f)
+    {
+        const uint32_t owner = LoadU32(base, f.object + rules::kOwnerFromBarObject);
+        if (owner != f.owner || f.driver < 0)
+        {
+            const bool changed = owner != f.owner;
+            f.owner = owner;
+            f.driver = rules::DriverClass(owner, [&](uint32_t at, uint32_t& word) { return LoadWord(base, at, word); });
+            if (changed && f.driver < 0 && owner != 0)
+                fprintf(stderr, "[cheats] Infinite Nitrous: can't tell whose car the bar at %08X is (owner %08X); left alone\n",
+                        f.object, owner);
+        }
+        return f.driver == rules::kDriverPlayer;
+    }
+
+    // Fills the bars of the objects followed; drops those no longer of
+    // their class or whose bar isn't a fraction any more (freed, reused).
     void FillBars(uint8_t* base, Bar& bar)
     {
-        std::erase_if(bar.objects, [&](uint32_t object) {
-            if (!bar.IsClass(LoadU32(base, object)))
+        std::erase_if(bar.objects, [&](Bar::Followed& f) {
+            if (!bar.IsClass(LoadU32(base, f.object)))
                 return true;
-            const float now = LoadBar(base, object + bar.field);
+            const float now = LoadBar(base, f.object + bar.field);
             if (!rules::PlausibleBar(now))
                 return true;
+            if (bar.playerOnly && !IsPlayers(base, f))
+                return false;  // another car's: followed, not filled
             if (rules::NeedsTopUp(now))
-                StoreU32(base, object + bar.field, std::bit_cast<uint32_t>(rules::kFullBar));
+                StoreU32(base, f.object + bar.field, std::bit_cast<uint32_t>(rules::kFullBar));
             return false;
         });
     }
@@ -163,8 +208,9 @@ namespace
                 continue;
             if (!rules::PlausibleBar(LoadBar(base, object + bar.field)))
                 continue;
-            if (std::find(bar.objects.begin(), bar.objects.end(), object) == bar.objects.end())
-                bar.objects.push_back(object);
+            if (std::none_of(bar.objects.begin(), bar.objects.end(),
+                             [&](const Bar::Followed& f) { return f.object == object; }))
+                bar.objects.push_back({ .object = object });
         }
     }
 
@@ -173,11 +219,21 @@ namespace
     void SweepDone()
     {
         for (Bar& bar : s_bars)
-            if (bar.on && bar.objects.size() != bar.reported)
-            {
-                bar.reported = bar.objects.size();
+        {
+            if (!bar.on)
+                continue;
+            size_t mine = 0;
+            for (const Bar::Followed& f : bar.objects)
+                mine += f.driver == rules::kDriverPlayer;
+            if (bar.objects.size() == bar.reported && mine == bar.reportedMine)
+                continue;
+            bar.reported = bar.objects.size();
+            bar.reportedMine = mine;
+            if (bar.playerOnly)
+                fprintf(stderr, "[cheats] %s: %zu bar(s), %zu the player's\n", bar.name, bar.reported, mine);
+            else
                 fprintf(stderr, "[cheats] %s: %zu bar(s)\n", bar.name, bar.reported);
-            }
+        }
     }
 
     // Scans the next `budget` bytes of the physical heap's committed pages

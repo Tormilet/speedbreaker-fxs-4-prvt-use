@@ -565,8 +565,8 @@ Damage, Intro Videos and Main Menu Quit take effect the next time the game start
 
 **Cheats:** Infinite Nitrous, Infinite Speedbreaker, Infinite Money (spending gives the cash
 back), Max Money and Max Bounty (each raised to 999,999 and kept there). All start off; with all of
-them off the game is untouched. They take effect at once; Infinite Nitrous keeps the opponents'
-nitrous full too, and saving the game keeps the cash and bounty they gave. The two bars were found
+them off the game is untouched. They take effect at once; Infinite Nitrous fills only your car's
+bar, and saving the game keeps the cash and bounty they gave. The two bars were found
 on the USA release; the European releases aren't mapped for them yet. Details in
 [docs/CHEATS.md](docs/CHEATS.md).
 

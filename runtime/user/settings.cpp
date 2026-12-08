@@ -678,7 +678,7 @@ namespace settings
             // Cheats: each off by default; with all of them off the game is untouched.
             { .id = Id::CheatNitrous, .category = Category::Cheats, .type = Type::Bool, .apply = Apply::Live,
               .table = "cheats", .key = "infinite_nitrous", .label = "Infinite Nitrous",
-              .description = "Keeps the nitrous bar full. The opponents' nitrous is the same kind, so theirs stays full too. The bar is found within a few seconds of the first race. USA release; European releases untested.",
+              .description = "Keeps your nitrous bar full. Opponents and cops spend theirs as usual. The bar is found within a few seconds of the first race. USA release; European releases untested.",
               .env = "NFSMW_CHEAT_NITROUS", .defaultValue = 0 },
             { .id = Id::CheatSpeedbreaker, .category = Category::Cheats, .type = Type::Bool, .apply = Apply::Live,
               .table = "cheats", .key = "infinite_speedbreaker", .label = "Infinite Speedbreaker",

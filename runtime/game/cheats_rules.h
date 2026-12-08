@@ -127,4 +127,65 @@ namespace cheats::rules
         }
         check(w, words);
     }
+
+    // Infinite Nitrous fills the player's bar only. The game's own nitrous
+    // code (0x82424B8C) asks whose car it is the same way: the bar's object
+    // (the scan finds it at R + 0x58) has its owner at R + 0x48, and the
+    // owner's virtual at +0x58 is GetDriverClass: 0 the player, 1 traffic,
+    // 2 a cop, 3 a racer, 6 a remote car.
+    constexpr uint32_t kOwnerFromBarObject = 0x48 - 0x58;  // object + this = &owner
+    constexpr uint32_t kDriverClassSlot = 0x58;
+    constexpr int kDriverPlayer = 0;
+
+    // The getter's code, followed as far as a getter goes: `addi r3,r3,d`
+    // (a this adjustment), `b` (to the body), then `lwz/lhz/lbz r3,d(r3)` or
+    // `li r3,N` before `blr`. `load(address, word)` reads a guest word (false:
+    // not readable). -1 when it isn't such a getter, or can't be read.
+    template<typename Load>
+    int DriverClass(uint32_t owner, Load&& load)
+    {
+        auto inImage = [](uint32_t a) { return a >= 0x82000000u && a < 0x84000000u && (a & 3) == 0; };
+        uint32_t vtable = 0, fn = 0;
+        if (!PlausiblePointer(owner) || !load(owner, vtable) || !inImage(vtable))
+            return -1;
+        if (!load(vtable + kDriverClassSlot, fn) || !inImage(fn))
+            return -1;
+        uint32_t self = owner, pc = fn;
+        for (int step = 0; step < 8; step++)
+        {
+            uint32_t ins = 0, next = 0;
+            if (!load(pc, ins))
+                return -1;
+            const uint32_t op = ins & 0xFFFF0000u;
+            const int32_t d = int16_t(ins & 0xFFFF);
+            if (op == 0x38630000u)  // addi r3,r3,d
+            {
+                self = uint32_t(self + d);
+                pc += 4;
+                continue;
+            }
+            if ((ins & 0xFC000003u) == 0x48000000u)  // b
+            {
+                int32_t disp = int32_t(ins & 0x03FFFFFCu);
+                if (disp & 0x02000000)
+                    disp -= 0x04000000;
+                pc = uint32_t(pc + disp);
+                continue;
+            }
+            if (!load(pc + 4, next) || next != 0x4E800020u)  // then blr
+                return -1;
+            if (op == 0x38600000u)  // li r3,N
+                return d;
+            const uint32_t at = uint32_t(self + d);
+            uint32_t word = 0;
+            if (op == 0x80630000u)  // lwz
+                return (at & 3) == 0 && load(at, word) ? int(word) : -1;
+            if (op == 0xA0630000u)  // lhz
+                return (at & 1) == 0 && load(at & ~3u, word) ? int((word >> ((at & 2) ? 0 : 16)) & 0xFFFF) : -1;
+            if (op == 0x88630000u)  // lbz
+                return load(at & ~3u, word) ? int((word >> (8 * (3 - (at & 3)))) & 0xFF) : -1;
+            return -1;
+        }
+        return -1;
+    }
 }

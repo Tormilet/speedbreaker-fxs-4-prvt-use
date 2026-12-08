@@ -6,7 +6,7 @@ Every row takes effect at once.
 
 | Row | `[cheats]` key | Variable | What it does |
 |---|---|---|---|
-| Infinite Nitrous | `infinite_nitrous` | `NFSMW_CHEAT_NITROUS` | Keeps the nitrous bar full, the drag race's too. |
+| Infinite Nitrous | `infinite_nitrous` | `NFSMW_CHEAT_NITROUS` | Keeps your nitrous bar full, the drag race's too; opponents and cops spend theirs as usual. |
 | Infinite Speedbreaker | `infinite_speedbreaker` | `NFSMW_CHEAT_SPEEDBREAKER` | Keeps the Speedbreaker bar full. |
 | Infinite Money | `infinite_money` | `NFSMW_CHEAT_MONEY` | Spending gives the cash back; prizes are kept. |
 | Max Money | `max_money` | `NFSMW_CHEAT_MAX_MONEY` | Raises the cash to 999,999 and keeps it there. |
@@ -17,8 +17,9 @@ setting's.
 
 ## Good to know
 
-- **Opponents' nitrous.** Every racer's nitrous is the same kind of object, and nothing that tells
-  the player's apart is known yet, so Infinite Nitrous keeps the opponents' bars full too.
+- **Only your nitrous.** Every car's nitrous is the same kind of object, the opponents' and the
+  cops' too; Infinite Nitrous fills only the one of the car you drive (see below). A car it can't
+  tell is left alone, and said so once in the log.
 - **Saves.** Cash and bounty are the game's own values: saving with Infinite Money, Max Money or
   Max Bounty on keeps what they gave. Switch Infinite Money off before loading another save, or
   the cash it had comes back in the save just loaded.
@@ -56,6 +57,16 @@ seconds). An object is followed only if its bar reads as a fraction, so a stray 
 vtable is left alone. Each frame, a followed object that still has its vtable and a fraction for a
 bar gets the bar filled; one that doesn't is dropped, so memory freed or reused since is never
 written (the scan picks it up again if it becomes one of those objects again). At most 32 objects per bar.
+
+**Whose nitrous.** The game's own nitrous code (`0x82424B8C`) asks the car the same way: the bar's
+object sits at `R + 0x58` of a larger one, whose `R + 0x48` is the owner; the owner's virtual at
+`+0x58` is `GetDriverClass` (0 the player, 1 traffic, 2 a cop, 3 a racer, 6 a remote car).
+`cheats::rules::DriverClass` reads that virtual's code in guest memory and follows it as far as a
+getter goes (`addi r3,r3,d`, `b`, then `lwz`/`lhz`/`lbz r3,d(r3)` or `li r3,N` before `blr`; on the
+USA release `lwz r3,0x9C(r3)`), instead of calling it. No address of its own, so nothing more for
+the PAL tables. The class is read again whenever the owner changes: the game hands an object to
+another car between races. Checked against the game in the external trainer that preceded this
+page: the player's bar held in races, drag races and pursuits, the opponents' and cops' spent.
 
 The decisions (which bar reads as a fraction, the cash keeper, the scan) are in
 `runtime/game/cheats_rules.h`, header only, checked by `tests/cheats_rules_test.cpp` with the rows
