@@ -78,6 +78,15 @@ ALLOWED = {
     ('pal-es', 'wiring', 'tests/CMakeLists.txt'): 'region_addresses_check\'s default region',
 }
 
+# USA-only [[midasm_hook]]s, each with its reason: the other regions' builds
+# simply lack them (their runtime functions go uncalled there).
+USA_ONLY_HOOKS = {
+    # Path B of the 120 fps study, stage 1 (game/world_step.h): a diagnostic,
+    # placed by hand in the USA image; no PAL image was at hand to place it.
+    'WorldStepLength': 'DIAGNOSTIC (NFSMW_WORLD_STEP_HZ), USA only',
+    'WorldStepCap': 'DIAGNOSTIC (NFSMW_WORLD_STEP_HZ), USA only',
+}
+
 # [main] settings that are the region's own (paths to its disc and output).
 REGION_PATHS = {'file_path', 'out_directory_path'}
 
@@ -168,6 +177,8 @@ class Checker:
             return d
         u, r = by_name(usa), by_name(reg)
         for name in u:
+            if name not in r and kind == 'midasm_hook' and name in USA_ONLY_HOOKS:
+                continue
             if name not in r:
                 at = ', '.join(hexs(h.get('address')) for h in u[name])
                 self.fail(region, f'{rel} has no [[{kind}]] "{name}" ({usa_rel} has it at {at}): '

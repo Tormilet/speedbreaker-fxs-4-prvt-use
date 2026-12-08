@@ -28,4 +28,8 @@ namespace game
     // takes once a frame, which the 360 took 30 times a second
     // (game/map_cursor.h).
     double CurrentFrameMs();
+
+    // Each world step's sim time (step * time scale), from the sim clock hook
+    // (fixes.cpp): NFSMW_WORLD_STEP_HZ's [worldstep] lines (world_step.h).
+    void WorldStepTaken(double dt);
 }

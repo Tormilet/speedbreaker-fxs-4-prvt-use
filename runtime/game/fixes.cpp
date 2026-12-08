@@ -6,6 +6,7 @@
 #include <game/fe.h>
 #include <game/fixes.h>
 #include <game/fixes_rules.h>
+#include <game/frame_time.h>
 #include <region/region.h>
 
 #include <bit>
@@ -39,6 +40,7 @@ namespace
 // double and stored rounded instead. Ported from WFP (OnSimStep).
 void SimClockStepped(PPCRegister& f1)
 {
+    game::WorldStepTaken(f1.f64);
     if (!s_fixTimebug)
         return;
     static double exact = 0.0;

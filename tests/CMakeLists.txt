@@ -315,6 +315,9 @@ sb_test(quick_race_cops_test)
 sb_test(fullscreen_policy_test ARGS ${RT}/video/presenter.cpp)
 # Game time in whole vblanks (game/whole_vblanks.h), header only.
 sb_test(whole_vblanks_test)
+# The world step's length, NFSMW_WORLD_STEP_HZ (game/world_step.h, header only;
+# DIAGNOSTIC, path B of the 120 fps study).
+sb_test(world_step_test)
 # The nitrous light trails' ring at the 360's 30 fps length (game/light_trails.h,
 # header only; GitHub issue #10).
 sb_test(light_trails_test)

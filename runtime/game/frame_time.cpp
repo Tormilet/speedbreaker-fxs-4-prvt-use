@@ -45,6 +45,7 @@
 #include <stdafx.h>
 #include "frame_time.h"
 #include "whole_vblanks.h"
+#include "world_step.h"
 
 #include <kernel/function.h>
 #include <video/presenter.h>
@@ -85,6 +86,29 @@ namespace
     } s_line;  // main thread only
     game::WholeVblanks s_whole;  // main thread only
 
+    // NFSMW_WORLD_STEP_HZ=<30-240> (world_step.h, DIAGNOSTIC): the world's
+    // step, 1/hz s; 0 keeps the console's 1/60. Set at all (60 too), it
+    // prints a [worldstep] line every 10 s of game time.
+    const char* const s_stepEnv = std::getenv("NFSMW_WORLD_STEP_HZ");
+    const int s_stepHz = [] {
+        const int hz = game::world_step::ParseHz(s_stepEnv);
+        if (s_stepEnv && !hz)
+            fprintf(stderr, "[worldstep] NFSMW_WORLD_STEP_HZ=%s ignored (%d-%d)\n", s_stepEnv, game::world_step::kMinHz,
+                game::world_step::kMaxHz);
+        else if (hz && hz != 60)
+            fprintf(stderr, "[worldstep] world step 1/%d s, at most %u a frame (NFSMW_WORLD_STEP_HZ, DIAGNOSTIC)\n", hz,
+                game::world_step::StepCap(hz));
+        return hz == 60 ? 0 : hz;
+    }();
+    const bool s_stepLog = game::world_step::ParseHz(s_stepEnv) != 0;
+    game::world_step::Window s_stepWindow;  // main thread only
+    double s_stepWindowStartMs = -1;
+    // The steps a frame may run: the runner's cap.
+    uint32_t StepCap()
+    {
+        return s_stepHz ? game::world_step::StepCap(s_stepHz) : 6;
+    }
+
     // Whole vblanks are game time only at the lock's rates: NFSMW_VBLANK_HZ
     // far from 60 keeps game time as measured, in the stepper too.
     bool NearSixty(double vblankMs)
@@ -110,6 +134,36 @@ namespace game
     {
         return double(s_frameTime.load(std::memory_order_relaxed)) / 65536.0;
     }
+
+    void WorldStepTaken(double dt)
+    {
+        if (s_stepLog)
+            s_stepWindow.Add(dt);
+    }
+}
+
+namespace
+{
+    // The [worldstep] line, at a frame's start: the last 10 s of game time.
+    void LogWorldSteps()
+    {
+        if (!s_stepLog)
+            return;
+        const double now = game::FrameClockMs();
+        if (s_stepWindowStartMs < 0)
+            s_stepWindowStartMs = now;
+        const double seconds = (now - s_stepWindowStartMs) / 1000.0;
+        if (seconds < 10.0)
+            return;
+        const auto& w = s_stepWindow;
+        if (w.steps)
+            fprintf(stderr, "[worldstep] %.1f s: %llu steps (%.1f/s), sim time x%.4f, step %.6f-%.6f s\n", seconds,
+                (unsigned long long)w.steps, w.StepsPerSecond(seconds), w.Speed(seconds), w.minDt, w.maxDt);
+        else
+            fprintf(stderr, "[worldstep] %.1f s: no world steps\n", seconds);
+        s_stepWindow = {};
+        s_stepWindowStartMs = now;
+    }
 }
 
 // GameFrameTime, before `bl 0x823AFE20` at 0x823B0148 in the main loop: r3 is
@@ -127,6 +181,7 @@ void GameFrameTime(PPCRegister& r3)
             s_frameTime.store(ms, std::memory_order_relaxed);
         }
     } addToClock{ r3 };
+    LogWorldSteps();
     static uint64_t last = 0;
     uint64_t now = video::GuestVblanks(), vblanks = now - last;
     last = now;
@@ -167,7 +222,7 @@ void WorldStepTime(PPCRegister& f10)
     if (!s_enabled || !NearSixty(video::GuestVblank().PeriodNs() / 1e6))
         return;
     double k = std::round(f10.f64);
-    if (k >= 1 && k <= 6 && std::abs(f10.f64 - k) <= 0.05)
+    if (k >= 1 && k <= StepCap() && std::abs(f10.f64 - k) <= 0.05)
         f10.f64 = k;
 }
 
@@ -180,4 +235,25 @@ void WorldSteps(PPCRegister& r30)
         s_noStep.fetch_add(1, std::memory_order_relaxed);
     else if (r30.u32 >= 2)
         s_multiStep.fetch_add(1, std::memory_order_relaxed);
+}
+
+// WorldStepLength, before `stfs f13,0x20(r31)` at 0x823A1A98 in the stepper's
+// constructor (sub_823A1A40, from Sim::Init at boot): f13 is the step, 1/60 s.
+// NFSMW_WORLD_STEP_HZ (world_step.h) sets it; the world copies it later.
+void WorldStepLength(PPCRegister& f13)
+{
+    if (s_stepHz)
+        f13.f64 = double(float(1.0 / s_stepHz));
+    if (s_stepLog)
+        fprintf(stderr, "[worldstep] stepper built: step %.6f s\n", f13.f64);
+}
+
+// WorldStepCap, after `li r11,6` at 0x823A20FC in the step runner
+// (sub_823A20C0): r11 is the most steps a frame runs, 0.1 s of 1/60 s steps.
+// Scaled to the step (with the debug flag at [0x82A2CB61] the runner takes 1
+// and skips this).
+void WorldStepCap(PPCRegister& r11)
+{
+    if (s_stepHz)
+        r11.u64 = StepCap();
 }

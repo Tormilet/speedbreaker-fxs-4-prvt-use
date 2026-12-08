@@ -268,6 +268,21 @@ name = "WorldSteps"
 address = 0x823A2424
 registers = ["r30"]
 
+# The world step's length (runtime/game/world_step.h, NFSMW_WORLD_STEP_HZ,
+# DIAGNOSTIC): the stepper's constructor (sub_823A1A40) before it stores the
+# step (f13, 1/60 s) at +0x20 ...
+[[midasm_hook]]
+name = "WorldStepLength"
+address = 0x823A1A98
+registers = ["f13"]
+
+# ... and the step runner's cap (sub_823A20C0), after `li r11,6`.
+[[midasm_hook]]
+name = "WorldStepCap"
+address = 0x823A20FC
+registers = ["r11"]
+after_instruction = true
+
 # Fix Timebug (runtime/game/fixes.cpp): the sim step (sub_82468148) right
 # after it stores the clock plus the step (f1), before the step tasks run.
 [[midasm_hook]]
