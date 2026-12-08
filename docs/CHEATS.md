@@ -21,8 +21,8 @@ setting's.
   cops' too; Infinite Nitrous fills only the one of the car you drive (see below). A car it can't
   tell is left alone, and said so once in the log.
 - **Saves.** Cash and bounty are the game's own values: saving with Infinite Money, Max Money or
-  Max Bounty on keeps what they gave. Switch Infinite Money off before loading another save, or
-  the cash it had comes back in the save just loaded.
+  Max Bounty on keeps what they gave. Infinite Money follows one career: loading a save of another
+  career, or starting a new one, gives it that career's own cash (see below), never this one's.
 - **The first race.** The bars are found by a scan of the game's memory that takes a few seconds;
   the game reuses its objects from race to race, so after the first race they are found at once.
 - **Releases.** Found on the USA release (default.xex TU1). Money and bounty are in `.data`, at the
@@ -42,6 +42,12 @@ values the rows that are on keep. The game reads them as if it had written them 
 at `0x82A2C684`, its `+0x10`, as `game/fixes.cpp` reads it): the cash at `+0xBC`, the bounty's
 stored total at `+0x41C + 0x8CA0`. Both pointers are checked (aligned, inside the heaps or the
 image) before anything is read through them; before the database exists nothing is written.
+
+**Which career.** Loading a save writes it over the same player settings block, so the block's
+address doesn't tell careers apart. Infinite Money also follows the career's case file name
+(`CareerSettings` `+0x26C`, so the block's `+0x31C`: `MW-1234-NAME`, random, made by
+`sub_822C2718` when a career starts and saved with it): when it changes, what is there is taken as
+it is. Two saves of the same career share it, so loading an older one keeps the newer cash.
 
 **The bars** are floats from 0 to 1 in objects on the physical heap:
 

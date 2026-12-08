@@ -49,27 +49,45 @@ namespace cheats::rules
         return value < max ? max : value;
     }
 
+    // The career a save belongs to: its case file name ("MW-1234-NAMEXXX",
+    // random, made when the career starts, saved and loaded with it), hashed.
+    // Loading a save writes it over the same player settings block, so the
+    // block alone doesn't tell one career from another.
+    constexpr size_t kCareerIdBytes = 16;
+
+    constexpr uint32_t CareerId(const uint8_t* name)
+    {
+        uint32_t h = 2166136261u;  // FNV-1a
+        for (size_t i = 0; i < kCareerIdBytes && name[i]; i++)
+            h = (h ^ name[i]) * 16777619u;
+        return h;
+    }
+
     // Infinite Money: spending gives the cash back. The keeper follows one
-    // player's settings block; a new block (another profile) or a cash
-    // reading taken while the row was off starts it over at what is there.
+    // career in one player's settings block; another block, another career
+    // (a save of another career loaded, a new career started), or a reading
+    // taken while the row was off starts it over at what is there.
     struct CashKeeper
     {
         uint32_t settings = 0;  // guest address of the block followed (0: none)
+        uint32_t career = 0;    // CareerId of the career followed
         int64_t cash = -1;      // the most cash seen in it (-1: none yet)
 
         void Reset()
         {
             settings = 0;
+            career = 0;
             cash = -1;
         }
 
         // The cash to write back, or -1 to leave it: the cash lost since the
         // last frame comes back; a gain is kept.
-        int64_t Step(uint32_t block, int32_t now)
+        int64_t Step(uint32_t block, uint32_t careerId, int32_t now)
         {
-            if (block != settings || cash < 0)
+            if (block != settings || careerId != career || cash < 0)
             {
                 settings = block;
+                career = careerId;
                 cash = now < 0 ? 0 : now;
                 return -1;
             }

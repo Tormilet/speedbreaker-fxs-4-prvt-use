@@ -102,19 +102,39 @@ namespace
     // (profile) or a reset starts over.
     void TestCashKeeper()
     {
+        const uint32_t c1 = 0x1111, c2 = 0x2222;
         rules::CashKeeper k;
-        CHECK(k.Step(0x40000000, 5000) == -1, "the first reading is taken as is");
-        CHECK(k.Step(0x40000000, 3000) == 5000, "spending: 5000 back");
-        CHECK(k.Step(0x40000000, 5000) == -1, "back to 5000: nothing to do");
-        CHECK(k.Step(0x40000000, 8000) == -1 && k.cash == 8000, "a race's prize is kept");
-        CHECK(k.Step(0x40000000, 0) == 8000, "all of it spent: 8000 back");
-        CHECK(k.Step(0x40001000, 200) == -1 && k.cash == 200, "another block: starts over");
+        CHECK(k.Step(0x40000000, c1, 5000) == -1, "the first reading is taken as is");
+        CHECK(k.Step(0x40000000, c1, 3000) == 5000, "spending: 5000 back");
+        CHECK(k.Step(0x40000000, c1, 5000) == -1, "back to 5000: nothing to do");
+        CHECK(k.Step(0x40000000, c1, 8000) == -1 && k.cash == 8000, "a race's prize is kept");
+        CHECK(k.Step(0x40000000, c1, 0) == 8000, "all of it spent: 8000 back");
+        // A save of another career loaded over the same block: its cash is taken as is.
+        CHECK(k.Step(0x40000000, c2, 1200) == -1 && k.cash == 1200, "another career: starts over");
+        CHECK(k.Step(0x40000000, c2, 200) == 1200, "and its spending comes back");
+        CHECK(k.Step(0x40001000, c2, 200) == -1 && k.cash == 200, "another block: starts over");
         k.Reset();
-        CHECK(k.settings == 0 && k.cash == -1, "reset");
-        CHECK(k.Step(0x40001000, 100) == -1 && k.cash == 100, "after a reset: what's there");
-        CHECK(k.Step(0x40001000, -5) == 100, "a negative reading is spending too");
+        CHECK(k.settings == 0 && k.career == 0 && k.cash == -1, "reset");
+        CHECK(k.Step(0x40001000, c2, 100) == -1 && k.cash == 100, "after a reset: what's there");
+        CHECK(k.Step(0x40001000, c2, -5) == 100, "a negative reading is spending too");
         rules::CashKeeper n;
-        CHECK(n.Step(0x40000000, -5) == -1 && n.cash == 0, "a negative first reading counts as 0");
+        CHECK(n.Step(0x40000000, c1, -5) == -1 && n.cash == 0, "a negative first reading counts as 0");
+    }
+
+    void TestCareerId()
+    {
+        uint8_t a[rules::kCareerIdBytes] = "MW-4711-TORM";  // the game keeps 12 characters
+        uint8_t b[rules::kCareerIdBytes] = "MW-4712-TORM";
+        uint8_t c[rules::kCareerIdBytes] = "MW-4711-TORM";
+        c[14] = 0x55;  // past the terminator: not part of the name
+        uint8_t none[rules::kCareerIdBytes] = {};
+        CHECK(rules::CareerId(a) != rules::CareerId(b), "two careers differ");
+        CHECK(rules::CareerId(a) == rules::CareerId(c), "only the name counts");
+        CHECK(rules::CareerId(none) == 2166136261u, "no career yet: one fixed id");
+        uint8_t full[rules::kCareerIdBytes];
+        for (uint8_t& x : full)
+            x = 'A';
+        CHECK(rules::CareerId(full) != rules::CareerId(none), "an unterminated name stops at 16 bytes");
     }
 
     void Put(std::vector<uint8_t>& mem, size_t at, uint32_t word)
@@ -292,6 +312,7 @@ int main()
     TestPointers();
     TestRaised();
     TestCashKeeper();
+    TestCareerId();
     TestFindWords();
     TestDriverClass();
     TestRows();

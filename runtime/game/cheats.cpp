@@ -51,6 +51,9 @@ namespace
     constexpr uint32_t kFeDatabase = 0x82A2C684;  // its +0x10: player 0 settings
     constexpr uint32_t kPlayerSettings = 0x10;
     constexpr uint32_t kCash = 0xBC;
+    // The career's case file name (CareerSettings at +0xB0, its +0x26C; the
+    // game makes it in sub_822C2718 when a career starts).
+    constexpr uint32_t kCaseFileName = 0xB0 + 0x26C;
     constexpr uint32_t kBounty = 0x41C + 0x8CA0;  // the bounty block's stored total
 
     // Infinite Nitrous, Infinite Speedbreaker: the classes and their bars.
@@ -148,7 +151,10 @@ namespace
         }
         if (infinite)
         {
-            const int64_t back = s_cash.Step(player, int32_t(LoadU32(base, player + kCash)));
+            uint8_t name[rules::kCareerIdBytes];
+            std::memcpy(name, base + player + kCaseFileName, sizeof(name));
+            const uint32_t career = rules::CareerId(name);
+            const int64_t back = s_cash.Step(player, career, int32_t(LoadU32(base, player + kCash)));
             if (back >= 0)
                 StoreU32(base, player + kCash, uint32_t(back));
         }
