@@ -276,6 +276,13 @@ name = "WorldStepLength"
 address = 0x823A1A98
 registers = ["f13"]
 
+# The real-time frame counter (AdvanceRealTime, 0x823C66C8) adds at least 1 a
+# frame (runtime/game/frame_time.cpp, NFSMW_WORLD_STEP_HZ over 60: not).
+[[midasm_hook]]
+name = "RealTimeFramesAtLeastOne"
+address = 0x823C6724
+jump_address_on_true = 0x823C6728
+
 # ... and the step runner's cap (sub_823A20C0), after `li r11,6`.
 [[midasm_hook]]
 name = "WorldStepCap"

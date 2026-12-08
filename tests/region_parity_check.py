@@ -85,6 +85,7 @@ USA_ONLY_HOOKS = {
     # placed by hand in the USA image; no PAL image was at hand to place it.
     'WorldStepLength': 'DIAGNOSTIC (NFSMW_WORLD_STEP_HZ), USA only',
     'WorldStepCap': 'DIAGNOSTIC (NFSMW_WORLD_STEP_HZ), USA only',
+    'RealTimeFramesAtLeastOne': 'path B stage 2 (NFSMW_WORLD_STEP_HZ over 60), USA only',
 }
 
 # [main] settings that are the region's own (paths to its disc and output).
