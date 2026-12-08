@@ -73,7 +73,9 @@ namespace platform
         // (the log), never a dialog box, and abort() neither asks Windows
         // Error Reporting nor prints its own line.
         _set_error_mode(_OUT_TO_STDERR);
+#if !defined(__MINGW32__) || defined(_UCRT)  // msvcrt.dll (MinGW's default CRT) has no such call
         _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+#endif
         signal(SIGABRT, OnAbort);
     }
 }

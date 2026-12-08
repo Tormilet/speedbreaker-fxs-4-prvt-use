@@ -118,16 +118,25 @@ namespace platform::stack
             return reinterpret_cast<DWORD64>(RtlPcToFileHeader(reinterpret_cast<PVOID>(pc), &header));
         }
 
+        // MinGW's Clang has no __try/__except: the calls go unguarded there
+        // (a crash report on a broken heap may itself fault).
+#ifdef __MINGW32__
+#define SB_TRY if (true)
+#define SB_EXCEPT if (false)
+#else
+#define SB_TRY __try
+#define SB_EXCEPT __except (EXCEPTION_EXECUTE_HANDLER)
+#endif
         // DbgHelp's calls, with a fault inside them caught (it may meet a heap
         // or a stack that the crash left broken): DbgHelp is unusable after.
         BOOL GuardedStackWalk(STACKFRAME64* frame, CONTEXT* context)
         {
-            __try
+            SB_TRY
             {
                 return StackWalk64(IMAGE_FILE_MACHINE_AMD64, GetCurrentProcess(), GetCurrentThread(), frame, context, ReadMemory,
                     FunctionTable, ModuleBase, nullptr);
             }
-            __except (EXCEPTION_EXECUTE_HANDLER)
+            SB_EXCEPT
             {
                 MarkFaulted();
                 return FALSE;
@@ -136,11 +145,11 @@ namespace platform::stack
 
         DWORD GuardedUnDecorate(const char* name, char* out, DWORD size)
         {
-            __try
+            SB_TRY
             {
                 return UnDecorateSymbolName(name, out, size, UNDNAME_NAME_ONLY);
             }
-            __except (EXCEPTION_EXECUTE_HANDLER)
+            SB_EXCEPT
             {
                 MarkFaulted();
                 return 0;
@@ -149,11 +158,11 @@ namespace platform::stack
 
         BOOL GuardedSymFromAddr(DWORD64 address, DWORD64* displacement, SYMBOL_INFO* symbol)
         {
-            __try
+            SB_TRY
             {
                 return SymFromAddr(GetCurrentProcess(), address, displacement, symbol);
             }
-            __except (EXCEPTION_EXECUTE_HANDLER)
+            SB_EXCEPT
             {
                 MarkFaulted();
                 return FALSE;
@@ -164,14 +173,14 @@ namespace platform::stack
         // read past the copy that faults ends the walk.
         bool GuardedUnwind(DWORD64 imageBase, PRUNTIME_FUNCTION function, CONTEXT* context)
         {
-            __try
+            SB_TRY
             {
                 void* handlerData = nullptr;
                 DWORD64 establisher = 0;
                 RtlVirtualUnwind(UNW_FLAG_NHANDLER, imageBase, context->Rip, function, context, &handlerData, &establisher, nullptr);
                 return true;
             }
-            __except (EXCEPTION_EXECUTE_HANDLER)
+            SB_EXCEPT
             {
                 return false;
             }

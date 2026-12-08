@@ -33,5 +33,11 @@ namespace sb_win32
 static_assert(sizeof(jmp_buf) + 15 <= 316, "the host jmp_buf must fit in the guest's after alignment");
 
 #undef setjmp
+#ifdef __MINGW32__
+// MinGW-w64's _setjmp takes the frame to unwind to as well, as its own
+// setjmp macro passes it (MSVC's intrinsic adds it by itself).
+#define setjmp(buffer) _setjmp(*reinterpret_cast<jmp_buf*>(::sb_win32::AlignJmpBuf(&(buffer))), __builtin_frame_address(0))
+#else
 #define setjmp(buffer) _setjmp(*reinterpret_cast<jmp_buf*>(::sb_win32::AlignJmpBuf(&(buffer))))
+#endif
 #define longjmp(buffer, value) ::longjmp(*reinterpret_cast<jmp_buf*>(::sb_win32::AlignJmpBuf(&(buffer))), (value))

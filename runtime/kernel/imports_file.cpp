@@ -31,6 +31,26 @@ namespace
     constexpr uint32_t STATUS_FILE_IS_A_DIRECTORY = 0xC00000BA;
     constexpr uint32_t STATUS_NOT_A_DIRECTORY = 0xC0000103;
 
+    // MinGW-w64's <windows.h> defines these NT names as macros (MSVC's
+    // doesn't, under WIN32_LEAN_AND_MEAN): the guest's own come next.
+#ifdef __MINGW32__
+#undef FILE_SUPERSEDE
+#undef FILE_OPEN
+#undef FILE_CREATE
+#undef FILE_OPEN_IF
+#undef FILE_OVERWRITE
+#undef FILE_OVERWRITE_IF
+#undef FILE_SUPERSEDED
+#undef FILE_OPENED
+#undef FILE_CREATED
+#undef FILE_OVERWRITTEN
+#undef FILE_EXISTS
+#undef FILE_DOES_NOT_EXIST
+#undef FILE_DIRECTORY_FILE
+#undef FILE_SYNCHRONOUS_IO_ALERT
+#undef FILE_SYNCHRONOUS_IO_NONALERT
+#undef FILE_NON_DIRECTORY_FILE
+#endif
     // Creation dispositions.
     enum : uint32_t { FILE_SUPERSEDE, FILE_OPEN, FILE_CREATE, FILE_OPEN_IF, FILE_OVERWRITE, FILE_OVERWRITE_IF };
     // IO_STATUS_BLOCK.Information after a create.

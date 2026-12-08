@@ -234,12 +234,25 @@ if(WIN32)
     enable_language(RC)
     # Debug information for the runtime (crash reports, debuggers), in the
     # objects (/Z7) and then the PDB; the recompiled code goes without.
-    target_compile_options(SpeedBreaker PRIVATE /Z7)
+    if(SB_MINGW)
+        # MinGW-w64's libstdc++ is GCC's, built with emulated TLS: its
+        # thread-local symbols (std::call_once's __once_callable) are
+        # __emutls_v.* and only code compiled the same way links to them.
+        # No debug information: Clang 18 crashes emitting CodeView for
+        # emulated TLS. The PDB lld writes still names every function.
+        target_compile_options(SpeedBreaker PRIVATE -femulated-tls)
+    else()
+        target_compile_options(SpeedBreaker PRIVATE /Z7)
+    endif()
     # The CPU check runs before any static initializer of the x86-64-v3
     # code, so it is built without -march, as an object library (a static
     # library's lone constructor would never be linked in).
     add_library(SpeedBreakerCpuCheck OBJECT ${CMAKE_CURRENT_SOURCE_DIR}/platform/win32/cpu_check.cpp)
     target_link_libraries(SpeedBreaker PRIVATE SpeedBreakerCpuCheck)
+    if(SB_MINGW)
+        # _xgetbv: run only once CPUID says the OS saves the AVX state.
+        target_compile_options(SpeedBreakerCpuCheck PRIVATE -mxsave)
+    endif()
     # The icon, the version and the manifest (UTF-8 code page, per-monitor
     # DPI awareness, long paths, Windows 10 and 11).
     target_sources(SpeedBreaker PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/platform/win32/speedbreaker.rc)
@@ -254,8 +267,19 @@ if(WIN32)
     # the runtime's overrides of generated functions can be checked.
     # /PDBALTPATH: the debug record names SpeedBreaker.pdb alone, not the
     # folder it was built in.
-    target_link_options(SpeedBreaker PRIVATE /STACK:8388608 /DEBUG /PDBALTPATH:SpeedBreaker.pdb /OPT:REF /OPT:NOICF /INCREMENTAL:NO /MANIFEST:NO
-        /MAP:$<TARGET_FILE_DIR:SpeedBreaker>/SpeedBreaker.map)
+    if(SB_MINGW)
+        # lld's MinGW driver: the same 8 MB stack, a PDB beside the exe, no
+        # identical-code folding (its default), the static C++ runtime.
+        # SB_EXE_NAME: the exe's (and PDB's) name, for a test build that sits
+        # beside a player's own SpeedBreaker.exe.
+        set(SB_EXE_NAME "SpeedBreaker" CACHE STRING "The Windows exe's name, without .exe")
+        set_target_properties(SpeedBreaker PROPERTIES OUTPUT_NAME ${SB_EXE_NAME})
+        target_link_options(SpeedBreaker PRIVATE -Wl,--stack,8388608 -Wl,--pdb=$<TARGET_FILE_DIR:SpeedBreaker>/${SB_EXE_NAME}.pdb
+            -Wl,--icf=none -static -static-libgcc -static-libstdc++)
+    else()
+        target_link_options(SpeedBreaker PRIVATE /STACK:8388608 /DEBUG /PDBALTPATH:SpeedBreaker.pdb /OPT:REF /OPT:NOICF /INCREMENTAL:NO /MANIFEST:NO
+            /MAP:$<TARGET_FILE_DIR:SpeedBreaker>/SpeedBreaker.map)
+    endif()
     # Console for development builds; -DSB_WINDOWS_GUI=ON for a release (no
     # console window; main() stays the entry point, and
     # platform::PrepareProcess gives stdin, stdout and stderr a terminal's
@@ -263,9 +287,15 @@ if(WIN32)
     # windows-clang-tester).
     option(SB_WINDOWS_GUI "Link SpeedBreaker.exe for the Windows subsystem (release builds)" OFF)
     if(SB_WINDOWS_GUI)
-        target_link_options(SpeedBreaker PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)
+        if(SB_MINGW)
+            target_link_options(SpeedBreaker PRIVATE -Wl,--subsystem,windows)
+        else()
+            target_link_options(SpeedBreaker PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)
+        endif()
         # main.cpp: a message box when there's no window (nothing else to see).
         target_compile_definitions(SpeedBreaker PRIVATE SB_WINDOWS_GUI=1)
+    elseif(SB_MINGW)
+        target_link_options(SpeedBreaker PRIVATE -Wl,--subsystem,console)
     else()
         target_link_options(SpeedBreaker PRIVATE /SUBSYSTEM:CONSOLE)
     endif()

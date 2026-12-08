@@ -82,7 +82,13 @@ else()
     set(SB_MSVC_FRONTEND OFF)
 endif()
 
-if(WIN32)
+# SB_MINGW: Windows with Clang's GNU driver against MinGW-w64 (a cross build
+# from Linux, docs/BUILD_MINGW.md); the static runtime, no PDB.
+set(SB_MINGW OFF)
+if(WIN32 AND MINGW AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    set(SB_MINGW ON)
+endif()
+if(WIN32 AND NOT SB_MINGW)
     if(NOT SB_MSVC_FRONTEND OR NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
         message(FATAL_ERROR "Windows builds need clang-cl (the generated code is Clang-only): see CMakePresets.json")
     endif()
@@ -100,6 +106,11 @@ if(WIN32)
     if(NOT CMAKE_CXX_FLAGS MATCHES "/EHs")
         string(APPEND CMAKE_CXX_FLAGS " /EHs")
     endif()
+endif()
+if(SB_MINGW)
+    # The same definitions as clang-cl's build; C++ exceptions are the GNU
+    # driver's default (SEH unwinding on x64, through extern "C" too).
+    add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_WARNINGS)
 endif()
 
 # Binaries name their sources from the repository root (assert messages,

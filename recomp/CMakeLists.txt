@@ -32,6 +32,9 @@ else()
         "SHELL:-include \"${ROOT}/runtime/cpu/indirect.h\""
         # mftb reads the game's clock, which stands still while it's suspended.
         "SHELL:-include \"${ROOT}/runtime/cpu/guest_time.h\"")
+    if(SB_MINGW)
+        target_compile_options(NfsmwRecompLib PRIVATE "SHELL:-include \"${ROOT}/runtime/platform/win32/guest_setjmp.h\"")
+    endif()
 endif()
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
     if(SB_MSVC_FRONTEND)

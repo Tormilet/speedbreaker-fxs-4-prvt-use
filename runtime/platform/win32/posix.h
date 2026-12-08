@@ -30,7 +30,9 @@
 #include <ctime>
 
 using ssize_t = ptrdiff_t;
+#ifndef __MINGW32__  // MinGW-w64 has pid_t, strcasecmp and strncasecmp
 using pid_t = int;
+#endif
 
 // open() flags. O_CLOEXEC: not inherited by child processes.
 #ifndef O_CLOEXEC
@@ -93,6 +95,7 @@ inline struct tm* gmtime_r(const time_t* time, struct tm* out)
     return gmtime_s(out, time) == 0 ? out : nullptr;
 }
 
+#ifndef __MINGW32__
 inline int strcasecmp(const char* a, const char* b)
 {
     return _stricmp(a, b);
@@ -102,6 +105,7 @@ inline int strncasecmp(const char* a, const char* b, size_t n)
 {
     return _strnicmp(a, b, n);
 }
+#endif
 
 inline int setenv(const char* name, const char* value, int overwrite)
 {
