@@ -675,6 +675,27 @@ namespace settings
               .table = "fixes", .key = "subtitles", .label = "Subtitles",
               .description = "The game automatically shows story movie subtitles only when the game locale differs from the voiceover language. You can choose to force them on or off regardless. No story movie subtitles exist for French, Italian, German and Spanish locales, so no option will show them.",
               .env = "NFSMW_FIX_SUBTITLES", .defaultValue = double(int32_t(Subtitles::Auto)), .entries = kSubtitlesEntries },
+            // Cheats: each off by default; with all of them off the game is untouched.
+            { .id = Id::CheatNitrous, .category = Category::Cheats, .type = Type::Bool, .apply = Apply::Live,
+              .table = "cheats", .key = "infinite_nitrous", .label = "Infinite Nitrous",
+              .description = "Keeps the nitrous bar full. The opponents' nitrous is the same kind, so theirs stays full too. The bar is found within a few seconds of the first race. USA release; European releases untested.",
+              .env = "NFSMW_CHEAT_NITROUS", .defaultValue = 0 },
+            { .id = Id::CheatSpeedbreaker, .category = Category::Cheats, .type = Type::Bool, .apply = Apply::Live,
+              .table = "cheats", .key = "infinite_speedbreaker", .label = "Infinite Speedbreaker",
+              .description = "Keeps the Speedbreaker bar full, so slow motion lasts for as long as you keep it on. The bar is found within a few seconds of the first drive. USA release; European releases untested.",
+              .env = "NFSMW_CHEAT_SPEEDBREAKER", .defaultValue = 0 },
+            { .id = Id::CheatMoney, .category = Category::Cheats, .type = Type::Bool, .apply = Apply::Live,
+              .table = "cheats", .key = "infinite_money", .label = "Infinite Money",
+              .description = "Spending doesn't lower your cash: it comes back after each purchase. Switch it off before loading another save, or that save is given this one's cash.",
+              .env = "NFSMW_CHEAT_MONEY", .defaultValue = 0 },
+            { .id = Id::CheatMaxMoney, .category = Category::Cheats, .type = Type::Bool, .apply = Apply::Live,
+              .table = "cheats", .key = "max_money", .label = "Max Money",
+              .description = "Raises your cash to $999,999 and keeps it there. Saving the game keeps it.",
+              .env = "NFSMW_CHEAT_MAX_MONEY", .defaultValue = 0 },
+            { .id = Id::CheatMaxBounty, .category = Category::Cheats, .type = Type::Bool, .apply = Apply::Live,
+              .table = "cheats", .key = "max_bounty", .label = "Max Bounty",
+              .description = "Raises your bounty to 999,999 and keeps it there. Saving the game keeps it.",
+              .env = "NFSMW_CHEAT_MAX_BOUNTY", .defaultValue = 0 },
             // Mods
             { .id = Id::GamepadPrompts, .category = Category::Mods, .type = Type::Enum,
               .apply = Apply::Restart, .table = "mods", .key = "gamepad_prompts",
@@ -1522,6 +1543,7 @@ namespace settings
         case Category::Wheel: return "Wheel";
         case Category::Game: return "Game";
         case Category::Fixes: return "Fixes";
+        case Category::Cheats: return "Cheats";
         case Category::Mods: return "Mods";
         case Category::Advanced: return "Advanced";
         default: return "";

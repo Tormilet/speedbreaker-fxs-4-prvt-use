@@ -46,6 +46,8 @@
 #include "frame_time.h"
 #include "whole_vblanks.h"
 
+#include <game/cheats.h>
+
 #include <kernel/function.h>
 #include <video/presenter.h>
 #include <video/vblank_lock.h>
@@ -116,6 +118,8 @@ namespace game
 // the frame's measured time, milliseconds in 16.16 fixed point.
 void GameFrameTime(PPCRegister& r3)
 {
+    // Settings > Cheats: before the frame runs, on its thread.
+    cheats::Tick();
     // Whatever the frame is given below (or its measured time), on every path.
     struct AddToClock
     {
