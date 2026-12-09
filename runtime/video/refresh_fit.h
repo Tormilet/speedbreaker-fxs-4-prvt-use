@@ -26,6 +26,11 @@
 // locks to every `multiple`th refresh (video/vblank_lock.h). At 1, the default,
 // everything is as it was. A rate that isn't such a multiple (90 Hz, 144 Hz)
 // stays at 1 and is never accepted (MultipleOf: 0).
+//
+// Simulation Rate (game/world_step.h) runs the guest vblank at its own rate
+// instead of 60 Hz (SetGuestHz, once, at launch): every "60 Hz" above is then
+// that rate, so a 120 Hz display is a multiple of 1 at 120, 2 at 240, and a
+// 144 Hz one a multiple of 2 at 72.
 #pragma once
 #include <cstdint>
 #include <deque>
@@ -57,11 +62,20 @@ namespace video
         // grid). Out of range: 1.
         void SetMultiple(int multiple);
         int Multiple() const { return m_multiple; }
+        // Counted against another guest rate than GuestHz() now (a fit
+        // started before SetGuestHz): SetMultiple starts it over.
+        bool GuestRateChanged() const { return m_multiple >= 1 && m_rate != double(m_multiple) * Scale(); }
         // The whole multiple of 60 Hz (1-4) that `hz` lies within the
         // acceptance limits of (58.5-61.5 Hz times it): 1 for 59.94, 2 for
         // 119.88, 3 for 180, 4 for 239.76; 0 for 90, 143.9, 165 or an unknown
         // rate (0 or below).
         static int MultipleOf(double hz);
+        // The guest vblank's rate (60 Hz; Simulation Rate's, game/world_step.h):
+        // the lock's range and multiples are counted against it. Set once, at
+        // launch, before the fit's first completion counts; a fit started
+        // before it starts over at its next SetMultiple.
+        static void SetGuestHz(double hz);
+        static double GuestHz() { return s_guestHz; }
         // A grid check, not a lock's measure: completions indexed at `hz`
         // (the display mode's rate, any: 90, 144), accepted within 2.5% of
         // it, so a valid estimate says the display shows frames on a fixed
@@ -73,7 +87,7 @@ namespace video
 
         // Acceptance limits: a 60 Hz display, give or take 2.5% (the guest
         // runs at the display's rate, and its game time with it), or
-        // `multiple` times that.
+        // `multiple` times that (times GuestHz() / 60 with Simulation Rate).
         static constexpr double kMinHz = 58.5, kMaxHz = 61.5;
         static constexpr int kMaxMultiple = 4;  // 240 Hz
         static constexpr double kMaxRmsNs = 500'000;      // 0.5 ms
@@ -103,11 +117,13 @@ namespace video
         static constexpr int64_t kRecentNs = 3'000'000'000;
         static constexpr int64_t kMaxGap = 8;  // refreshes (times the multiple: 8 vblanks); longer gaps start a segment
         static constexpr double kNominalNs = 1e9 / 60.0;
+        inline static double s_guestHz = 60.0;
+        static double Scale() { return s_guestHz / 60.0; }
 
         std::deque<Sample> m_samples;
         uint32_t m_segment = 0;
         int m_multiple = 1;
-        double m_rate = 1.0;      // refreshes per 1/60 s: the multiple, or a grid check's hz / 60
+        double m_rate = 1.0;      // refreshes per 1/60 s: the multiple (times Scale()), or a grid check's hz / 60
         bool m_lineFits = false;  // the last fit was a good line (Acceptable without the span)
         RefreshEstimate m_estimate;
         mutable std::vector<double> m_scratch;

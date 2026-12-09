@@ -17,6 +17,7 @@
 #include "kernel/dispatcher.h"
 #include "cpu/guest_time.h"
 #include <video/presenter.h>
+#include <game/world_step_rate.h>
 #include <gpu/renderer.h>
 #include <game/hfr.h>
 #include <hid/input.h>
@@ -664,6 +665,10 @@ int main(int argc, char** argv)
     report::LogSystemSummary();
     // Black Edition (#100): the game's own flag, once, before any guest code runs.
     game::black_edition::ApplyAtLaunch();
+
+    // Simulation Rate (game/world_step.h): its rate for this run, from the
+    // window's display and the release, before the game builds its stepper.
+    game::world_step::Init();
 
     // Downloaded mod sets move in before the game indexes mods (mods/mods.h).
     mods::StartSession(GetUserPath());

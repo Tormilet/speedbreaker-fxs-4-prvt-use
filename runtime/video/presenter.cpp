@@ -19,6 +19,7 @@
 #include "present_schedule.h"
 #include "hfr_schedule.h"
 #include <game/hfr.h>
+#include <game/world_step_rate.h>
 #include "swapchain_use.h"
 #include "picture_fit.h"
 #include "frame_rate.h"
@@ -643,7 +644,8 @@ namespace video
             VblankLock& vblank = GuestVblank();
             // A new multiple (another display, another mode) starts the fit
             // over: the lock free-runs until it is measured again.
-            if (const int multiple = s_refreshMultiple.load(std::memory_order_relaxed); multiple != refresh.Multiple())
+            if (const int multiple = s_refreshMultiple.load(std::memory_order_relaxed);
+                multiple != refresh.Multiple() || refresh.GuestRateChanged())
             {
                 refresh.SetMultiple(multiple);
                 vblank.SetDisplay(refresh.Estimate());
@@ -3847,10 +3849,11 @@ void main()
             const int multiple = RefreshFit::MultipleOf(hz);
             std::string cadence = hz <= 0.0f ? std::string("; its refresh rate is unknown")
                 : multiple == 1 ? std::string()
-                : multiple >= 2 ? std::format("; the game runs at 60 fps, {} of these refreshes a frame: even once the guest vblank "
-                                              "locks to them (the [vblank] lines; it needs present timing)", multiple)
-                : std::format("; the game runs at 60 fps, {:.2f} of these refreshes a frame: whole refreshes each, so they can "
-                              "come unevenly unless G-SYNC/FreeSync is on ([perf] \"repeated\" counts the long ones)", hz / 60.0f);
+                : multiple >= 2 ? std::format("; the game runs at {:.4g} fps, {} of these refreshes a frame: even once the guest vblank "
+                                              "locks to them (the [vblank] lines; it needs present timing)", RefreshFit::GuestHz(), multiple)
+                : std::format("; the game runs at {:.4g} fps, {:.2f} of these refreshes a frame: whole refreshes each, so they can "
+                              "come unevenly unless G-SYNC/FreeSync is on ([perf] \"repeated\" counts the long ones)", RefreshFit::GuestHz(),
+                      hz / RefreshFit::GuestHz());
             fprintf(stderr, "[video] display %s: %dx%d at %.2f Hz%s (%s)%s\n", name ? name : "?", w, h, hz,
                 testHz > 0.0f ? " (NFSMW_TEST_DISPLAY_HZ)" : "", why, cadence.c_str());
         }
@@ -6327,16 +6330,25 @@ void main()
         // Today's free-running period, 16667 us, when the display can't be
         // measured. NFSMW_VBLANK_HZ=<30..240> fixes the rate instead (no
         // lock); NFSMW_VBLANK_LOCK=0 keeps the free-running one.
+        // Simulation Rate (game/world_step.h): the vblank at the world step's
+        // rate, locked to the display where that is a whole number of its
+        // refreshes (RefreshFit::SetGuestHz, set with the rate), free-running
+        // at it elsewhere (variable refresh: the display follows it).
         static VblankLock lock = [] {
             const char* hz = std::getenv("NFSMW_VBLANK_HZ");
             double rate = hz ? std::atof(hz) : 0.0;
             const char* on = std::getenv("NFSMW_VBLANK_LOCK");
             bool fixed = rate >= 30.0 && rate <= 240.0;
+            const double stepHz = game::world_step::Hz();
             if (fixed)
                 fprintf(stderr, "[vblank] fixed at %.4f Hz (NFSMW_VBLANK_HZ)\n", rate);
             else if (on && on[0] == '0')
-                fprintf(stderr, "[vblank] lock off (NFSMW_VBLANK_LOCK=0): free-running every 16.667 ms\n");
-            return VblankLock(fixed ? int64_t(std::llround(1e9 / rate)) : 16'667'000, !fixed && !(on && on[0] == '0'));
+                fprintf(stderr, "[vblank] lock off (NFSMW_VBLANK_LOCK=0): free-running every %.3f ms\n", stepHz > 0 ? 1e3 / stepHz : 1e3 / 60.0);
+            else if (stepHz > 0)
+                fprintf(stderr, "[vblank] at Simulation Rate's %.4g Hz: free-running every %.3f ms until presents measure the display, "
+                                "then locked where the display refreshes a whole number of times a vblank\n", stepHz, 1e3 / stepHz);
+            const int64_t freeNs = stepHz > 0 ? int64_t(std::llround(1e9 / stepHz)) : 16'667'000;
+            return VblankLock(fixed ? int64_t(std::llround(1e9 / rate)) : freeNs, !fixed && !(on && on[0] == '0'));
         }();
         // At a multiple of 60 Hz: NFSMW_PRESENT_HOLD=0 presents new frames
         // when ready (the lock alone, for comparison).
@@ -6381,6 +6393,9 @@ void main()
 
     bool HfrOffered()
     {
+        // Simulation Rate's frames are each a world step: nothing in between.
+        if (game::world_step::Requested())
+            return false;
 #if defined(__APPLE__) && !TARGET_OS_IOS
         // A 120 Hz screen (present_schedule.h's FastDisplay: ProMotion, or a
         // 120 Hz monitor): a Mac draws in-between pictures nowhere else yet
@@ -6461,6 +6476,36 @@ void main()
     int GuestVblankDivider()
     {
         return FrameRate() == 30 ? 2 : 1;  // the setting's, or Auto's (video/frame_rate.h)
+    }
+
+    double WindowDisplayHz()
+    {
+        if (!s_window)
+            return 0.0;
+#ifdef _WIN32
+        if (TestDisplayHz() > 0.0f)
+            return double(TestDisplayHz());
+#endif
+        const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(s_window));
+        return mode ? double(mode->refresh_rate) : 0.0;
+    }
+
+    void NoteGuestRate()
+    {
+        if (!s_window)
+            return;
+        UpdateRefreshMultiple(SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(s_window)));
+        const double guest = RefreshFit::GuestHz();
+        if (guest == 60.0)
+            return;
+        const double hz = WindowDisplayHz();
+        const int multiple = s_refreshMultiple.load(std::memory_order_relaxed);
+        if (RefreshFit::MultipleOf(hz) >= 1)
+            fprintf(stderr, "[vblank] guest vblank at %.4g Hz on a %.2f Hz display: %d refresh%s a vblank, locked once presents "
+                            "measure them (frames on screen evenly)\n", guest, hz, multiple, multiple == 1 ? "" : "es");
+        else
+            fprintf(stderr, "[vblank] guest vblank at %.4g Hz on a %.2f Hz display: no whole number of refreshes a vblank, so it "
+                            "free-runs; frames show evenly only with variable refresh (G-SYNC, FreeSync, HDMI VRR)\n", guest, hz);
     }
 
     int64_t LastGuestVblank()

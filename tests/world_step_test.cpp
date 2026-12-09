@@ -1,7 +1,8 @@
 // SpeedBreaker. GPL-3.0-or-later (see COPYING).
 //
-// game/world_step.h: NFSMW_WORLD_STEP_HZ's parsing, the runner's cap and the
-// [worldstep] window (path B of the 120 fps study, stage 1).
+// game/world_step.h: Simulation Rate's choice of rate (Match Display), the
+// diagnostic's parsing, the runner's cap, the carried front end ticks and the
+// [worldstep] window (path B of the 120 fps study).
 #include <game/world_step.h>
 
 #include <cmath>
@@ -34,6 +35,47 @@ int main()
     Check(StepCap(120) == 12, "120 Hz: 12 steps, 0.1 s");
     Check(StepCap(30) == 3, "30 Hz: 3");
     Check(StepCap(144) == 14, "144 Hz rounds");
+
+    Check(StepCap(82.5) == 8 && StepCap(72) == 7, "fractional and low rates round");
+
+    // Match Display: the display's rate over the smallest whole number that
+    // brings it to 120 or below, if 72 or more.
+    Check(AutoHz(120.0) == 120 && AutoHz(119.88) == 120, "120 Hz (and 119.88): 120");
+    Check(AutoHz(240.0) == 120 && AutoHz(360.0) == 120 && AutoHz(480.0) == 120, "240, 360, 480 Hz: 120, 2-4 refreshes a frame");
+    Check(AutoHz(143.86) == 72 && AutoHz(144.0) == 72, "144 Hz: 72, 2 refreshes a frame");
+    Check(AutoHz(165.0) == 82.5, "165 Hz: 82.5");
+    Check(AutoHz(180.0) == 90 && AutoHz(90.0) == 90, "90 and 180 Hz: 90");
+    Check(AutoHz(100.0) == 100 && AutoHz(75.0) == 75, "100 and 75 Hz: themselves");
+    Check(AutoHz(60.0) == 0 && AutoHz(59.94) == 0 && AutoHz(50.0) == 0, "60 Hz and below: the console's 60");
+    Check(AutoHz(0.0) == 0 && AutoHz(-1.0) == 0, "an unknown rate: the console's 60");
+    for (double hz = 61.0; hz <= 600.0; hz += 0.5)
+    {
+        const double r = AutoHz(hz);
+        Check(r == 0 || (r >= kMinAutoHz && r <= kMaxAutoHz && !PowerOfTwoHz(r)), "Match Display stays in 72-120 and off powers of two");
+    }
+    Check(PowerOfTwoHz(64) && PowerOfTwoHz(128) && !PowerOfTwoHz(120) && !PowerOfTwoHz(82.5), "powers of two");
+
+    // The setting against the diagnostic and the display.
+    Check(ResolveHz(kSettingOff, 0, 144.0) == 0, "Off: the console's 60 on any display");
+    Check(ResolveHz(kSetting120, 0, 60.0) == 120, "120: 120 whatever the display (variable refresh)");
+    Check(ResolveHz(kSettingMatchDisplay, 0, 144.0) == 72, "Match Display: the display's");
+    Check(ResolveHz(kSettingOff, 90, 60.0) == 90 && ResolveHz(kSetting120, 60, 120.0) == 0, "the diagnostic wins, 60 too");
+
+    // Carried ticks: 1200 a second at any rate, 1000 for the memory card.
+    {
+        double carry = 0, ticks = 0;
+        for (int i = 0; i < 144; i++)
+            ticks += CarryTicks(double(float(1.0 / 144.0) * 1200.0f), carry);
+        Check(std::abs(ticks - 1200.0) <= 1.0, "144 Hz: 1200 front end ticks a second, not 1152");
+        carry = 0, ticks = 0;
+        for (int i = 0; i < 120; i++)
+            ticks += CarryTicks(double(float(30 * 0.00027777778f) * 1000.0f), carry);
+        Check(std::abs(ticks - 1000.0) <= 1.0, "120 Hz: 1000 memory card ticks a second, not 960");
+        carry = 0;
+        Check(CarryTicks(10.000001, carry) == 10 && carry < 1e-5, "120 Hz front end: 10, as cut");
+        carry = 0;
+        Check(CarryTicks(-3.0, carry) == 0 && carry == 0, "no time, no ticks");
+    }
 
     // 10 s at 120 steps a second, 1/120 s each: full speed.
     Window w;

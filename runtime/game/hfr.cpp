@@ -39,6 +39,7 @@
 // Everything is put back before the real picture's render starts. A frame
 // that runs no world step (or several: a hitch) draws no in-between picture.
 #include <stdafx.h>
+#include "world_step_rate.h"
 #include <region/region.h>
 #include "hfr.h"
 #include "hfr_late_hold.h"
@@ -973,6 +974,13 @@ namespace hfr
     void Init()
     {
         s_enabled = settings::GetBool(settings::Id::SmoothMotion);
+        // Simulation Rate (game/world_step.h) draws every step as a frame of
+        // its own: no in-between pictures.
+        if (s_enabled && game::world_step::Requested())
+        {
+            s_enabled = false;
+            fprintf(stderr, "[hfr] Smooth Motion off for this run: Simulation Rate isn't Off\n");
+        }
         if (s_enabled)
             fprintf(stderr, "[hfr] Smooth Motion (NFSMW_HFR): each world step drawn as often as the display shows pictures between two "
                             "guest vblanks, first between the last step and this one; in-between pictures leave out %s (NFSMW_HFR_SKIP), and "

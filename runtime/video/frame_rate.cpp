@@ -1,6 +1,7 @@
 // SpeedBreaker runtime. GPL-3.0-or-later (see COPYING). See frame_rate.h.
 #include "frame_rate.h"
 
+#include <game/world_step_rate.h>
 #include <platform/thermal.h>
 #include <report/report.h>
 #include <ui/ui.h>
@@ -43,7 +44,8 @@ namespace video
 
         bool AutoOn()
         {
-            return settings::GetInt(settings::Id::FrameRate) == settings::kFrameRateAuto;
+            // Simulation Rate sets the frame rate itself: no drops to 30.
+            return settings::GetInt(settings::Id::FrameRate) == settings::kFrameRateAuto && !game::world_step::Active();
         }
 
         // " (thermal fair)"; nothing where there's no reading.
@@ -99,6 +101,10 @@ namespace video
 
     int FrameRate()
     {
+        // Simulation Rate (game/world_step.h): a frame each guest vblank, at
+        // its rate; Frame Rate's 30 (a frame every other one) is off for it.
+        if (game::world_step::Active())
+            return 60;
         int32_t setting = settings::GetInt(settings::Id::FrameRate);
         return setting == settings::kFrameRateAuto ? s_rate.load(std::memory_order_relaxed) : setting;
     }

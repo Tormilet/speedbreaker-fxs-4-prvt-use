@@ -268,16 +268,16 @@ name = "WorldSteps"
 address = 0x823A2424
 registers = ["r30"]
 
-# The world step's length (runtime/game/world_step.h, NFSMW_WORLD_STEP_HZ,
-# DIAGNOSTIC): the stepper's constructor (sub_823A1A40) before it stores the
-# step (f13, 1/60 s) at +0x20 ...
+# Simulation Rate (runtime/game/world_step.h; USA only for now): the world
+# step's length, at the stepper's constructor (sub_823A1A40) before it stores
+# the step (f13, 1/60 s) at +0x20 ...
 [[midasm_hook]]
 name = "WorldStepLength"
 address = 0x823A1A98
 registers = ["f13"]
 
 # The real-time frame counter (AdvanceRealTime, 0x823C66C8) adds at least 1 a
-# frame (runtime/game/frame_time.cpp, NFSMW_WORLD_STEP_HZ over 60: not).
+# frame (runtime/game/frame_time.cpp; Simulation Rate over 60: not).
 [[midasm_hook]]
 name = "RealTimeFramesAtLeastOne"
 address = 0x823C6724
@@ -289,6 +289,19 @@ name = "WorldStepCap"
 address = 0x823A20FC
 registers = ["r11"]
 after_instruction = true
+
+# ... the front end's ticks (1/1200 s, sub_82284AE0) and the memory card
+# screens' (1/1000 s, sub_82285F60) from the frame's time, before fctiwz cuts
+# them to whole ones (frame_time.cpp: carried with Simulation Rate on).
+[[midasm_hook]]
+name = "FrontEndTicks"
+address = 0x82284B50
+registers = ["f0"]
+
+[[midasm_hook]]
+name = "MemcardTicks"
+address = 0x82285F98
+registers = ["f0"]
 
 # Fix Timebug (runtime/game/fixes.cpp): the sim step (sub_82468148) right
 # after it stores the clock plus the step (f1), before the step tasks run.

@@ -7,6 +7,7 @@
 #include <game/fixes.h>
 #include <game/fixes_rules.h>
 #include <game/frame_time.h>
+#include <game/world_step_rate.h>
 #include <region/region.h>
 
 #include <bit>
@@ -648,10 +649,18 @@ namespace fixes
                 }
         });
         (void)announceListener;
+        // Simulation Rate (game/world_step.h) brings it along: the drift grows
+        // with the steps a second (at 120 the 60 Hz drift of 9 hours comes in
+        // about 4.5). The saved choice isn't changed (it's back at 60).
         if (settings::GetBool(settings::Id::FixTimebug))
         {
             s_fixTimebug = true;
             fprintf(stderr, "[fixes] Timebug: on\n");
+        }
+        else if (game::world_step::Active())
+        {
+            s_fixTimebug = true;
+            fprintf(stderr, "[fixes] Timebug: on with Simulation Rate (the setting itself stays off)\n");
         }
         if (settings::GetBool(settings::Id::FixCopSpoilerDamage))
         {

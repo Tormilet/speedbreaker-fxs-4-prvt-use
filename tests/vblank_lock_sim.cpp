@@ -3,9 +3,12 @@
 // From the repo root:
 //   clang++ -std=c++20 -O2 -Iruntime tests/vblank_lock_sim.cpp runtime/video/refresh_fit.cpp \
 //     runtime/video/vblank_lock.cpp -o build/vblank_lock_sim
-//   build/vblank_lock_sim [--multiples]
+//   build/vblank_lock_sim [--multiples | --guest <hz>]
 // (--multiples: only the displays at a whole multiple of 60 Hz, and the
-// planted faults; that part is the ctest. The 60 Hz tables print as in v0.1.6.)
+// planted faults; that part is the ctest. The 60 Hz tables print as in v0.1.6.
+// --guest <hz>: Simulation Rate's guest vblank at 72-120 Hz (game/
+// world_step.h; RefreshFit::SetGuestHz), on the displays it locks to and with
+// variable refresh, the frames' times scaled to its shorter vblank.)
 //
 // Model (times in ns):
 //   display   refreshes every P (true rate), phase random; a present made
@@ -47,6 +50,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <deque>
 #include <iterator>
@@ -96,6 +100,9 @@ struct Result
     uint64_t shownFor[8] = {};
 };
 
+// The free-running vblank (16.667 ms; --guest: 1/hz s).
+static int64_t g_freeNs = 16'667'000;
+
 static Result Run(double displayHz, bool lockOn, const Scene& scene, double seconds, uint32_t seed, double countFromS,
     bool variable = false, const std::vector<std::pair<double, double>>& suspensions = {}, bool callResumed = true,
     const Options& opt = Options{})
@@ -109,7 +116,7 @@ static Result Run(double displayHz, bool lockOn, const Scene& scene, double seco
     const double latch = 2.0e6;  // compositor latches this long before the refresh
 
     RefreshFit fit;
-    VblankLock lock(16'667'000, lockOn);
+    VblankLock lock(g_freeNs, lockOn);
     if (opt.multiple)
         fit.SetMultiple(opt.multiple);
     lock.SetHold(opt.hold);
@@ -358,11 +365,14 @@ static Result Run(double displayHz, bool lockOn, const Scene& scene, double seco
 }
 
 static bool Multiples();
+static bool GuestRate(double hz);
 
 int main(int argc, char** argv)
 {
     if (argc > 1 && std::string(argv[1]) == "--multiples")
         return Multiples() ? 0 : 1;
+    if (argc > 2 && std::string(argv[1]) == "--guest")
+        return GuestRate(std::atof(argv[2])) ? 0 : 1;
     const Scene scenes[] = {
         { "light (vblank->presenter 7+-1.5 ms)", 7, 1.5, 0.0, 0 },
         { "driving (9+-2 ms, 1% at 20 ms)", 9, 2, 0.01, 20 },
@@ -744,4 +754,63 @@ static bool Multiples()
                                     "non-multiples and variable refresh free-run; every plant caught: ok"
                                   : "FAILED");
     return ok && plantsOk;
+}
+
+// ---- Simulation Rate's guest vblank (--guest <hz>) ----
+// The vblank at `guest` Hz (game/world_step.h), told to RefreshFit as the
+// presenter does (SetGuestHz at launch, then the display's multiple of it).
+// Frames take the 60 Hz scenes' times scaled to the shorter vblank. On each
+// display it should lock, at display / multiple, with frames shown evenly
+// (uneven only around missed frames); with variable refresh, end free-running
+// at the guest's own rate.
+static bool GuestRate(double guest)
+{
+    RefreshFit::SetGuestHz(guest);
+    g_freeNs = int64_t(std::llround(1e9 / guest));
+    const double f = 60.0 / guest;
+    const Scene scenes[] = {
+        { "light (7+-1.5 ms at 60, scaled)", 7 * f, 1.5 * f, 0.0, 0 },
+        { "driving (9+-2 ms, 1% at 20, scaled)", 9 * f, 2 * f, 0.01, 20 * f },
+        { "heavy (14+-1.5 ms, 2% at 20, scaled)", 14 * f, 1.5 * f, 0.02, 20 * f },
+    };
+    std::vector<double> displays;
+    for (int m = 1; m <= 3; m++)
+        if (guest * m <= 360.0)
+            displays.push_back(guest * m);
+    if (std::fabs(guest - 120.0) < 1e-9)
+        displays.push_back(119.88);
+    bool ok = true;
+    printf("guest vblank at %.4g Hz (free-running %.3f ms); %.0f s per run, counted from %.0f s; 3 seeds each\n", guest,
+        g_freeNs / 1e6, kSeconds, kCountFrom);
+    printf("%-38s %9s %4s %8s %9s %8s %8s %8s %7s\n", "scene", "display", "mult", "lock at", "vblank Hz", "frames", "uneven%",
+        "missed%", "lat ms");
+    for (const Scene& s : scenes)
+        for (double hz : displays)
+        {
+            Options o;
+            o.multiple = RefreshFit::MultipleOf(hz);
+            o.trueMultiple = o.multiple;
+            const Row row = RunSeeds(hz, s, o, 3, 31);
+            const double want = hz / std::max(o.multiple, 1);
+            const bool pass = row.locked && !row.follows && std::abs(row.vblankHz - want) < 0.01
+                && Pct(row.sum.uneven, row.sum.newFrames) <= 2.0 * Pct(row.sum.missed, row.sum.newFrames) + 0.5;
+            ok &= pass;
+            printf("%-38s %9.2f %4d %8.1f %9.4f %8llu %8.2f %8.2f %7.1f %s\n", s.name, hz, o.multiple, row.lockAt, row.vblankHz,
+                (unsigned long long)row.sum.newFrames, Pct(row.sum.uneven, row.sum.newFrames), Pct(row.sum.missed, row.sum.newFrames),
+                row.lat, pass ? "" : "FAIL");
+        }
+    // Variable refresh up to 144 Hz (or the guest's own, if faster): never
+    // a grid, so the lock lets go (or never locks) and free-runs at the guest.
+    for (const Scene& s : scenes)
+    {
+        Options o;
+        o.vrrMaxHz = std::max(144.0, guest * 1.2);
+        const Row row = RunSeeds(guest, s, o, 3, 77, kSeconds, true);
+        const bool pass = std::abs(row.vblankHz - 1e9 / double(g_freeNs)) < 0.01;
+        ok &= pass;
+        printf("%-38s %9s %4s %8s %9.4f %8s %8s %8s %7.1f %s\n", s.name, "VRR", "-", row.follows ? "let go" : "-", row.vblankHz, "", "", "",
+            row.lat, pass ? "" : "FAIL");
+    }
+    printf("%s\n", ok ? "guest rate: locked and even on its displays, free-running with variable refresh: ok" : "guest rate: FAILED");
+    return ok;
 }
