@@ -649,19 +649,16 @@ namespace fixes
                 }
         });
         (void)announceListener;
-        // Simulation Rate (game/world_step.h) brings it along: the drift grows
-        // with the steps a second (at 120 the 60 Hz drift of 9 hours comes in
-        // about 4.5). The saved choice isn't changed (it's back at 60).
+        // Frame Rate's 120 fps (game/world_step.h) leaves it to the setting,
+        // as at 60: the drift is the game's own, the faster steps only bring
+        // it sooner (the 60 Hz drift of 5 hours in about 2.5).
         if (settings::GetBool(settings::Id::FixTimebug))
         {
             s_fixTimebug = true;
             fprintf(stderr, "[fixes] Timebug: on\n");
         }
         else if (game::world_step::Active())
-        {
-            s_fixTimebug = true;
-            fprintf(stderr, "[fixes] Timebug: on with Frame Rate's 120 fps (the setting itself stays off)\n");
-        }
+            fprintf(stderr, "[fixes] Timebug: off; at 120 fps the game clock drifts about twice as soon (Fix Timebug recommended)\n");
         if (settings::GetBool(settings::Id::FixCopSpoilerDamage))
         {
             auto* map = static_cast<be<uint32_t>*>(g_memory.Translate(region::Addr(kDamageZoneMap)));

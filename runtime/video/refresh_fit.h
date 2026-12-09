@@ -92,6 +92,13 @@ namespace video
         static constexpr double kMinHz = 58.5, kMaxHz = 61.5;
         static constexpr int kMaxMultiple = 4;  // 240 Hz
         static constexpr double kMaxRmsNs = 500'000;      // 0.5 ms
+        // At Frame Rate's 120 fps (a guest rate other than 60 Hz): 0.75 ms.
+        // An LG TV at 120 Hz measured 0.46-0.64 ms on its fixed refresh (a
+        // wrong grid: 2-25 ms), so at 0.5 the lock held 16 s of a 30 minute
+        // test and the 120.000 Hz free-running vblank slipped a refresh every
+        // 2-3 minutes against its 120.007, dropping frames for a few seconds.
+        static constexpr double kMaxRmsGuestNs = 750'000;
+        static double MaxRmsNs() { return GuestHz() == 60.0 ? kMaxRmsNs : kMaxRmsGuestNs; }
         static constexpr double kMinSpanNs = 10e9;        // 10 s
         static constexpr double kMaxRejected = 0.1;       // of the window
 

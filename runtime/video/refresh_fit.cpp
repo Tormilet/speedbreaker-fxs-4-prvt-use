@@ -111,7 +111,7 @@ namespace video
 
     bool RefreshFit::Acceptable(const Line& line, bool needSpan) const
     {
-        if (!line.ok || line.rmsNs > kMaxRmsNs || line.rejected > kMaxRejected * double(line.used + line.rejected))
+        if (!line.ok || line.rmsNs > MaxRmsNs() || line.rejected > kMaxRejected * double(line.used + line.rejected))
             return false;
         double hz = 1e9 / line.periodNs;
         return hz >= kMinHz * m_rate && hz <= kMaxHz * m_rate && (!needSpan || line.spanNs >= kMinSpanNs);

@@ -369,8 +369,8 @@ namespace settings
             { .id = Id::WorldStep, .category = Category::Display, .type = Type::Enum, .apply = Apply::Restart,
               .table = "video", .key = "world_step", .label = "Simulation Rate",
               .description = "120 fps runs the world in 1/120 s steps instead of the Xbox 360's 1/60, a frame each: smoother, but "
-                             "car physics differ slightly (not for speedruns or comparing times). Needs a fast CPU; Fix Timebug is "
-                             "on with it.",
+                             "car physics differ slightly (not for speedruns or comparing times). Needs a fast CPU. Fix Timebug "
+                             "recommended: the game clock drifts about twice as soon.",
               .env = "NFSMW_WORLD_STEP", .defaultValue = 0, .entries = kWorldStepEntries },
             { .id = Id::PresentScale, .category = Category::Display, .type = Type::Enum, .apply = Apply::Live, .hidden = kPresentScaleHidden,
               .table = "video", .key = "present_scale", .label = "Screen Resolution",
