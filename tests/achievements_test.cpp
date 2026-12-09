@@ -1,6 +1,6 @@
 // Tests for the Xbox 360 achievements' data (game/achievements_data.h,
 // header only): the SPA (XDBF) parser on a small hand-made file, the XEX
-// resource lookup, achievements.txt, and the
+// resource lookup, the Blacklist sync's arithmetic, achievements.txt, and the
 // notification's chime (apu/chime_synth.h).
 // With NFSMW_SPA_FILE set to the SPA cut from your own default.xex (the
 // resource "454107D9"), it also checks the real file: 15 achievements worth
@@ -129,6 +129,18 @@ namespace
         CHECK(!achievements::FindSpaResource(std::span<const uint8_t>(info.data(), 2), "454107D9", never));
     }
 
+    void TestBin()
+    {
+        CHECK(achievements::BeatenFromBin(15) == 0);  // racing for Sonny's spot
+        CHECK(achievements::BeatenFromBin(14) == 1);  // Sonny beaten
+        CHECK(achievements::BeatenFromBin(2) == 13);
+        CHECK(achievements::BeatenFromBin(1) == 14);  // racing Razor: Razor's own only at the final race
+        CHECK(achievements::BeatenFromBin(0) == 0);
+        CHECK(achievements::BeatenFromBin(16) == 0);
+        CHECK(achievements::BeatenFromBin(255) == 0);
+        CHECK(achievements::BeatenFromBin(-1) == 0);
+    }
+
     void TestStore()
     {
         std::vector<achievements::Unlock> u = { { 1, 1765300000 }, { 15, 1765400000 } };
@@ -185,6 +197,7 @@ int main()
 {
     TestParse();
     TestResource();
+    TestBin();
     TestStore();
     TestChime();
     TestRealFile();

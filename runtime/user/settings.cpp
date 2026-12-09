@@ -722,6 +722,10 @@ namespace settings
               .table = "achievements", .key = "sound", .label = "Notification Sound",
               .description = "A soft chime with each notification, at the Master Volume (none while muted).",
               .env = "NFSMW_ACHIEVEMENT_SOUND", .defaultValue = 1 },
+            { .id = Id::AchievementSync, .category = Category::Achievements, .type = Type::Bool, .apply = Apply::Live,
+              .table = "achievements", .key = "sync_from_career", .label = "Sync from Career",
+              .description = "A career loaded with Blacklist rivals already beaten unlocks their achievements. Razor's needs the final race itself.",
+              .env = "NFSMW_ACHIEVEMENT_SYNC", .defaultValue = 1 },
         };
         static_assert(std::size(kOptions) == kCount, "one row per settings::Id");
 

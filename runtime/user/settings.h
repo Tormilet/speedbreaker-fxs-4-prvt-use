@@ -180,6 +180,7 @@ namespace settings
         // Achievements (the [achievements] table): game/achievements.h
         AchievementNotifications,
         AchievementSound,
+        AchievementSync,
         Count
     };
     constexpr size_t kCount = size_t(Id::Count);

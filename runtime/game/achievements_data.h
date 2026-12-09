@@ -6,6 +6,7 @@
 //     image, gamerscore), their strings in each language (XSTR) and their
 //     icons (64x64 PNGs). Read from the player's own default.xex; nothing of
 //     it is in this repository;
+//   - what the Blacklist position says was earned (the career sync);
 //   - the file that keeps what was unlocked (achievements.txt).
 #pragma once
 #include <algorithm>
@@ -169,6 +170,20 @@ namespace achievements
                 xdbf = r;
         }
         return xdbf;
+    }
+
+    // Career sync: player 0's CareerSettings CurrentBin (the Blacklist spot
+    // being raced for: 15 at Sonny, 1 at Razor) gives the rivals beaten so
+    // far: achievements 1..15-bin. The game awards achievement 16-bin when
+    // the bin drops (0x82385F38), Razor's (15) at the final race only
+    // (0x822B6340), so a bin can't vouch for Razor: at most 14. Anything
+    // outside 1..15 (a new career's prologue, a profile not loaded yet):
+    // none.
+    inline int BeatenFromBin(int bin)
+    {
+        if (bin < 1 || bin > 15)
+            return 0;
+        return std::min(15 - bin, 14);
     }
 
     // achievements.txt: one "<id> <unix seconds>" line per unlocked

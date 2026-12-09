@@ -9,6 +9,7 @@
 #include <gpu/renderer.h>
 #include <kernel/xam.h>
 #include <report/report.h>
+#include <game/achievements.h>
 #include <update/updater.h>  // Tick: the startup check
 #include <user/settings.h>
 #include <video/swapchain_policy.h>
@@ -1092,6 +1093,8 @@ namespace ui
             NotATap();
         // The update check at startup: due yet? Its toast, once no panel is up.
         update::Tick();
+        // The achievements' career sync (game/achievements.h).
+        achievements::Tick();
         bool perf = settings::GetBool(settings::Id::PerformanceOverlay);
         std::string toastText;
         {

@@ -32,7 +32,7 @@ endif()
 
 sb_test(block_ranges_test)
 # The Xbox 360 achievements' data (game/achievements_data.h, header only): the SPA
-# (XDBF) parser, the XEX resource lookup, achievements.txt and the chime.
+# (XDBF) parser, the XEX resource lookup, the Blacklist sync and achievements.txt.
 # NFSMW_SPA_FILE=<the SPA cut from your own default.xex> checks the real one too.
 sb_test(achievements_test)
 # Where guest memory and the upload ring go (gpu/memory_plan.h, header only).

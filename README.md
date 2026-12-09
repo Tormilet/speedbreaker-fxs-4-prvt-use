@@ -528,7 +528,9 @@ pops up at the bottom of the screen with a soft chime; the page lists them all a
 earned. They are kept for every career at once, as the 360 kept them per gamer, in
 `achievements.txt` in the user data folder; Reset Achievements (asked twice) forgets them, for a
 new career to earn them again. Notifications (On), Notification Sound (On; at the Master Volume,
-none while muted).
+none while muted), Sync from Career (On): a career loaded with rivals already beaten (from before
+achievements were added, or an imported 360 save) unlocks theirs from its Blacklist progress;
+Razor's needs the final race itself.
 
 **Audio:** Master Volume (100%), Mute (Off), Mute in Background (Off), which silences the
 game while its window isn't in front, and 7.1 Speakers (Off). The game's sound is 5.1, so on a
