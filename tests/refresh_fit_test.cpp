@@ -456,6 +456,21 @@ int main()
             CHECK(m == c.multiple, "%.2f Hz at a %.1f Hz guest: multiple %d", c.hz, c.guest, m);
             CHECK(e.valid && std::abs(got - c.hz) < 2e-4 * m, "%.2f Hz at a %.1f Hz guest not accepted (%.5f)", c.hz, c.guest, got);
         }
+        // Present timing as an LG TV gave it at 120 Hz (rms about 0.6 ms):
+        // accepted at the 120 Hz guest (0.75 ms), not at 60 (0.5 ms).
+        for (const double guest : { 120.0, 60.0 })
+        {
+            RefreshFit::SetGuestHz(guest);
+            const double hz = guest == 120.0 ? 120.007 : 60.0;
+            Display d{ hz };
+            RefreshFit fit;
+            fit.SetMultiple(1);
+            for (int64_t k = 0; k < int64_t(hz * 25); k++)
+                fit.Add(int64_t(d.Refresh(k) + kWake + gauss(600'000)));
+            const RefreshEstimate& e = fit.Estimate();
+            printf("   rms %.2f ms at a %.0f Hz guest on %.3f Hz: %s\n", e.rmsNs / 1e6, guest, hz, e.valid ? "accepted" : "not accepted");
+            CHECK(e.valid == (guest == 120.0), "0.6 ms rms at a %.0f Hz guest: %s", guest, e.valid ? "accepted" : "not accepted");
+        }
         // No whole number of refreshes a vblank: never accepted, so the lock free-runs (variable refresh shows it evenly).
         RefreshFit::SetGuestHz(120);
         for (double hz : { 143.9, 165.0, 60.0, 100.0 })

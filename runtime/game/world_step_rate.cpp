@@ -56,7 +56,7 @@ namespace
         {
             const int refreshes = RefreshesPer120(s_displayHz);
             fprintf(stderr, "[worldstep] Frame Rate 120 fps: the world in 1/120 s steps, at most %u a frame; the guest vblank at 120 "
-                            "Hz on a %s display (%s); Fix Timebug on with it; Smooth Motion off\n",
+                            "Hz on a %s display (%s); Smooth Motion off\n",
                 StepCap(hz), display.c_str(),
                 refreshes ? std::format("{} refresh{} a frame: even", refreshes, refreshes == 1 ? "" : "es").c_str()
                           : "no whole number of refreshes a frame: even only with variable refresh");

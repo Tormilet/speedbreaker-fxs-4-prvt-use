@@ -3,7 +3,7 @@
 // This run's Simulation Rate (game/world_step.h): chosen once, at launch,
 // from the setting (or NFSMW_WORLD_STEP_HZ) and the display the window opens
 // on. The world step, the guest vblank and the fixes that go with them
-// (frame_time.cpp, video/presenter.cpp's GuestVblank, fixes.cpp's Timebug)
+// (frame_time.cpp, video/presenter.cpp's GuestVblank, movie_pacing.cpp)
 // all read it here.
 #pragma once
 #include <string>
@@ -20,7 +20,7 @@ namespace game::world_step
     double Hz();
 
     // A rate other than the console's: the world in steps of 1/Hz() s and
-    // the guest vblank at Hz() (video::GuestVblank). Fix Timebug goes with it.
+    // the guest vblank at Hz() (video::GuestVblank).
     bool Active();
 
     // Simulation Rate isn't Off (or the diagnostic is set): Smooth Motion is

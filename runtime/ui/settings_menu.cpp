@@ -567,10 +567,8 @@ namespace ui
             float s = Scale();
             const float rowHeight = RowHeight();
             double stored = settings::GetStoredValue(o.id);
-            // Game Mode always runs fullscreen: shown, not changeable. Fix
-            // Timebug is on while Simulation Rate is (game/world_step.h).
-            const bool timebugWithStep = o.id == Id::FixTimebug && game::world_step::Active() && stored == 0.0;
-            const bool locked = (o.id == Id::Fullscreen && video::FullscreenLocked()) || timebugWithStep;
+            // Game Mode always runs fullscreen: shown, not changeable.
+            const bool locked = o.id == Id::Fullscreen && video::FullscreenLocked();
             if (locked)
                 stored = 1.0;
             if (o.id == Id::FrameRate)
@@ -1316,11 +1314,13 @@ namespace ui
                     ImGui::TextDisabled("Changing to or from 120 fps takes effect the next time the game starts.");
                 return;
             }
-            if (o.id == Id::FixTimebug && game::world_step::Active() && settings::GetStoredValue(o.id) == 0.0)
+            // With Frame Rate's 120 fps (chosen or this run's) the drift comes
+            // about twice as soon: said where the choice is Original behavior.
+            if (o.id == Id::FixTimebug && (FrameRateChoice() == kFrameRate120 || game::world_step::Active()))
             {
-                ImGui::TextDisabled("Current: Bugfix, with Frame Rate's 120 fps (saved as Original behavior, for 60 fps).");
-                RowDescription(o);
-                ImGui::TextDisabled("120 fps turns it on: its faster steps make the drift come sooner.");
+                RestartRow(o, [](double choice) {
+                    return choice != 0.0 ? "Bugfix" : "Original behavior (drifts twice as soon at 120 fps: Bugfix recommended)";
+                });
                 return;
             }
             if (o.id == Id::FixCopSpoilerDamage || o.id == Id::FixTimebug)
