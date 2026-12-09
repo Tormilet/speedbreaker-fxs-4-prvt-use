@@ -643,3 +643,7 @@ target_compile_options(vblank_lock_sim PRIVATE -O2 -UNDEBUG)
 # Frame Rate 30, Windows' late vblank wake-ups, and planted faults (about 40 s;
 # the 60 Hz tables, a minute and a half, by hand).
 add_test(NAME vblank_lock_sim_multiples COMMAND vblank_lock_sim --multiples)
+# Simulation Rate's guest vblank at 120 Hz (game/world_step.h): locked and
+# even on 120, 119.88, 240 and 360 Hz displays, free-running with variable
+# refresh (about 90 s; --guest 72, 82.5 or 90 by hand).
+add_test(NAME vblank_lock_sim_guest120 COMMAND vblank_lock_sim --guest 120)
