@@ -10,7 +10,8 @@
 > `CareerSettings` at +0xB0 (cash +0xBC, Blacklist place +0xB8, special flags +0xB4, case file name
 > +0x31C); the nitrous classes (0x8208DF10, drag 0x8208E020; bar R+0xFC) and the game's own
 > "whose car" check (owner R+0x48, `GetDriverClass` virtual +0x58, 0 = player); the Speedbreaker
-> classes; a block of the game's debug flags at 0x82A2CE00 (`UnlockAllThings`, `SkipCareerIntro`,
+> classes and the game's own `Tweak_InfiniteRaceBreaker` switch (0x82A2D1C6, used by the
+> Speedbreaker row); a block of the game's debug flags at 0x82A2CE00 (`UnlockAllThings`, `SkipCareerIntro`,
 > `SkipDDayRaces`, `IsCollectorsEdition`, `Tweak_InfiniteNOS` at CE71...); the Easter egg table
 > (0x8290DA90: Burger King, Castrol Ford GT, Junkman marker); a working DebugWorld "hot position"
 > teleport (0x82A2D568/0x82A2D56C). The last section lists candidate next cheats, sorted by how well
@@ -74,7 +75,15 @@
 ### Speedbreaker
 
 vtable `0x820928F0` или `0x82092A14`, шкала — float по адресу объект+0x84, 1.0 — полная;
-запись в коде `0x8246C240`, `0x8246C284`. Бывает только у игрока.
+запись в коде `0x8246C240`, `0x8246C284`. Бывает только у игрока (`LocalPlayer`: `+0x80`
+включён ли Speedbreaker, `+0x84` заряд).
+
+**Свой переключатель игры** `Tweak_InfiniteRaceBreaker` — байт `0x82A2D1C6` (имя из декомпиляции,
+`LocalPlayer::DoGameBreaker`). В `sub_8246C188`: если Speedbreaker включён, `0x8246C228` читает
+этот байт и при ненулевом перепрыгивает расход (запись в `0x8246C240`). Пункт меню ставит его
+каждый кадр, пока включён, и один раз сбрасывает при выключении; поиск объекта по-прежнему
+дозаполняет шкалу до максимума (переключатель только останавливает расход). На ПК тот же
+переключатель известен по адресу `0x00988E1C` (`speed.exe`).
 
 ### Блок отладочных флагов `0x82A2CE00`
 
@@ -87,7 +96,7 @@ vtable `0x820928F0` или `0x82092A14`, шкала — float по адресу 
 | `CE07` | вероятно `CarGuysCamera` | камера в гараже |
 | `CE08` | `MikeMannBuild` (int) | демо-сборка, урезает меню; не трогать |
 | `CE70` | — | только пишется, никем не читается |
-| `CE71` | `Tweak_InfiniteNOS` | нитро не тратится у всех машин |
+| `CE71` | `Tweak_InfiniteNOS` | нитро не тратится у всех машин (на ПК `0x00937804`) |
 | `CEE1`, `CEE2` | — | отладочные виды рендера (`RenderTexelDensity`, `RenderVertexColour`) |
 
 `CE01`/`CE02`/`CE00`/`CE08` выставляет `sub_823C4B88` = `EasterEggs::ActivateEasterEgg`.
@@ -119,6 +128,24 @@ vtable `0x820928F0` или `0x82092A14`, шкала — float по адресу 
 Разбор служебного конфига (`sub_82538C10`, ключи `SKIPFE`, `GAMESPEED`…) пишет
 `Tweak_GameSpeed` (`0x828FB90C`, float 1.0). Читает его одно место (`sub_82472F38`); влияет ли он
 на всю игру, не проверено.
+
+## Предыдущее исследование в форке (PR #1, закрыт)
+
+Черновик `feature/cheats-infinite-nos-speedbreaker-money-research` (другой агент, 2026-12-04)
+собрал то, что можно было без разбора кода:
+
+- Адреса ПК-версии (`speed.exe`) из
+  [NFSPluginSDK](https://github.com/berkayylmao/NFSPluginSDK/blob/master/NFSPluginSDK/Game.MW05/MW05.h):
+  `Tweak_InfiniteNOS` `0x00937804`, `Tweak_InfiniteRaceBreaker` `0x00988E1C`. Для 360 они не
+  годятся, но имена привели к обоим переключателям в нашем образе (`0x82A2CE71`, `0x82A2D1C6`).
+- Оригинальный трейнер TeamXPG для 360: Title ID `454107D9`, Media ID `23801945`, нужен TU1;
+  `Trainer_Loader.xex` запускается до игры, меню трейнера — Start+Back или Back+крестовина вверх.
+  SHA-256: `Trainer.xex` `463f00ff…f6e67f` (57 344 байт, база `0x91900000`),
+  `Trainer_Loader.xex` `eba466ee…4b1d` (102 400 байт, база `0x82000000`).
+- Правила рантайма: адреса через `region::Addr`, затем `g_memory.Translate`; ПК-адреса не
+  использовать; не показывать пункты без работающей записи.
+
+Всё это здесь подтверждено и доведено: адреса найдены в образе, пункты работают.
 
 ## Опыт ПК
 
@@ -168,15 +195,16 @@ eatincrispies) дают список того, что людям нужно, н�
 - Призрак, автопилот, «мега-скорость», множитель мощности, сцепление: физика, высокий риск.
 - Угол обзора, HUD, камера: это настройки отображения; часть уже есть в проекте.
 - Прыжок по Чёрному списку (`+0xB8`): риск испортить прогресс в сохранении.
-- `Tweak_InfiniteNOS` (`CE71`): нитро у всех; фильтр «только игроку» лучше.
+- `Tweak_InfiniteNOS` (`CE71`): нитро у всех; фильтр «только игроку» лучше. (Для Speedbreaker
+  свой переключатель игры используется: он и так только у игрока.)
 - `GAMESPEED`, отладочные виды рендера, `MikeMannBuild`: эффект не подтверждён или служебные.
 - `ForcePursuitEnd`/`Bail`/`NeverEnd`, `SuperEasyAIMode`, `CarControllerDisableCatchup`: в
   финальной версии их нет (вырезаны при сборке).
 
 ## Открытые вопросы
 
-- Европейские версии: четыре vtable в `.rdata` (сдвинута в PAL) ждут
-  `survey/region_map.py table` с дисками.
+- Европейские версии: четыре vtable в `.rdata` (сдвинута в PAL) и переключатель
+  `0x82A2D1C6` (`.data`) ждут `survey/region_map.py table` с дисками.
 - Меню в игре ещё не проверялось (проверены те же адреса и логика через трейнер).
 - Что именно даёт награда Burger King: задано данными гонки, а не кодом.
 

@@ -66,6 +66,12 @@ namespace
     constexpr uint32_t kSpeedbreakerVtable = 0x820928F0;
     constexpr uint32_t kSpeedbreakerVtable2 = 0x82092A14;
     constexpr uint32_t kSpeedbreakerBar = 0x84;
+    // The game's own debug switch Tweak_InfiniteRaceBreaker (a byte; named in
+    // the decompilation, LocalPlayer::DoGameBreaker): while it is set the
+    // charge isn't spent (checked at 0x8246C228, before the store at
+    // 0x8246C240). Infinite Speedbreaker sets it, so not even a frame's
+    // worth is spent; the scan fills the bar besides.
+    constexpr uint32_t kInfiniteRaceBreaker = 0x82A2D1C6;
 
     // Physical heap scanned while a bar's row is on: 2 MB a 60 fps frame
     // (120 MB a second), in proportion at other frame rates, so a frame at
@@ -121,6 +127,17 @@ namespace
     bool s_runCommitted = false;
 
     rules::CashKeeper s_cash;
+    bool s_raceBreakerSet = false;  // Tweak_InfiniteRaceBreaker was set by us
+
+    // Sets the game's switch while the row is on, clears it once when it goes off
+    // (it is the game's, off unless we set it).
+    void KeepRaceBreakerSwitch(uint8_t* base, bool on)
+    {
+        if (!on && !s_raceBreakerSet)
+            return;
+        base[region::Addr(kInfiniteRaceBreaker)] = on ? 1 : 0;
+        s_raceBreakerSet = on;
+    }
 
     uint32_t LoadU32(uint8_t* base, uint32_t at)
     {
@@ -343,9 +360,10 @@ namespace cheats
         }
         if (!infiniteCash)
             s_cash.Reset();
+        uint8_t* base = g_memory.base;
+        KeepRaceBreakerSwitch(base, settings::GetBool(Id::CheatSpeedbreaker));
         if (!scanning && !infiniteCash && !maxCash && !maxBounty)
             return;
-        uint8_t* base = g_memory.base;
         KeepMoney(base, infiniteCash, maxCash, maxBounty);
         if (!scanning)
             return;

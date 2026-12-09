@@ -9,7 +9,7 @@ How these were found, what else the game holds and what could come next: [CHEATS
 | Row | `[cheats]` key | Variable | What it does |
 |---|---|---|---|
 | Infinite Nitrous | `infinite_nitrous` | `NFSMW_CHEAT_NITROUS` | Keeps your nitrous bar full, the drag race's too; opponents and cops spend theirs as usual. |
-| Infinite Speedbreaker | `infinite_speedbreaker` | `NFSMW_CHEAT_SPEEDBREAKER` | Keeps the Speedbreaker bar full. |
+| Infinite Speedbreaker | `infinite_speedbreaker` | `NFSMW_CHEAT_SPEEDBREAKER` | Keeps the Speedbreaker bar full: the game's own switch stops it being spent, the scan fills it. |
 | Infinite Money | `infinite_money` | `NFSMW_CHEAT_MONEY` | Spending gives the cash back; prizes are kept. |
 | Max Money | `max_money` | `NFSMW_CHEAT_MAX_MONEY` | Raises the cash to 999,999 and keeps it there. |
 | Max Bounty | `max_bounty` | `NFSMW_CHEAT_MAX_BOUNTY` | Raises the bounty to 999,999 and keeps it there. |
@@ -28,11 +28,12 @@ setting's.
   cash it has (see below). It never makes the cash lower.
 - **The first race.** The bars are found by a scan of the game's memory that takes a few seconds;
   the game reuses its objects from race to race, so after the first race they are found at once.
-- **Releases.** Found on the USA release (default.xex TU1). Money and bounty are in `.data`, at the
-  same place on the European (PAL) releases. The nitrous and Speedbreaker classes are `.rdata`,
+- **Releases.** Found on the USA release (default.xex TU1). Money, bounty and the Speedbreaker switch are
+  in `.data`, at the same place on the European (PAL) releases (the switch still needs its table
+  row). The nitrous and Speedbreaker classes are `.rdata`,
   which the PAL builds shift: their PAL addresses go in `runtime/region/pal_es_addresses.inc` and
   `pal_de_addresses.inc` once `survey/region_map.py table` has been run with those discs (until
-  then `tests/region_addresses_check.py` names the four addresses it misses, and a PAL release
+  then `tests/region_addresses_check.py` names the five addresses it misses, and a PAL release
   uses the USA addresses, where the rows may find nothing).
 
 ## How it works
@@ -62,6 +63,15 @@ is never set below what the game holds.
 |---|---|---|
 | Nitrous | `0x8208DF10`; `0x8208E020` in drag races | `+0xA4` |
 | Speedbreaker | `0x820928F0`, `0x82092A14` | `+0x84` |
+
+**The game's Speedbreaker switch.** The game has a debug switch of its own,
+`Tweak_InfiniteRaceBreaker` (a byte at `0x82A2D1C6`; the name is the decompilation's,
+`LocalPlayer::DoGameBreaker`): while it is set, the charge isn't spent (the check at `0x8246C228`
+jumps over the store at `0x8246C240`). Infinite Speedbreaker sets it each frame it is on and
+clears it once when switched off (the switch is the game's and off otherwise), so not even one
+frame's worth is spent; the scan above still fills the bar to the top, which the switch alone
+doesn't (it only stops the spending). There is a nitrous switch as well (`Tweak_InfiniteNOS`,
+`0x82A2CE71`), but it is every car's: Infinite Nitrous doesn't use it.
 
 While one of the two rows is on, the physical heap's committed pages are scanned for those vtables,
 2 MB a 60 fps frame and in proportion to the frame's measured length at other rates (1 MB a frame
