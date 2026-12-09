@@ -82,7 +82,7 @@ namespace
         fprintf(stderr,
             "[traffic] %.1f s at %d Hz steps: %d cars drawn moving (3-140 km/h, %.0f s+ of game time each): median %.1f km/h, 90%% %.1f; "
             "turning %.2f deg/s, wobble %.1f deg/s2 (a car's mean; 30 Hz samples of game time); %d stopped, %d over 140\n",
-            windowS, game::world_step::Hz() > 0 ? game::world_step::Hz() : 60, moving, kMinSeenS, median, p90,
+            windowS, game::world_step::Hz() > 0 ? int(std::lround(game::world_step::Hz())) : 60, moving, kMinSeenS, median, p90,
             moving ? turning / moving : 0.0, moving ? wobble / moving : 0.0, stopped, fast);
     }
 }
