@@ -149,6 +149,10 @@ namespace ui
     // Start are its (Back to assign, Start to cancel), not the menu's chord.
     bool SettingsMenuWaitsForPad();
     void DrawPerfOverlay();
+    // The achievement notification (achievement_toast.cpp): one is showing
+    // or waiting its turn; drawn on top of everything, each frame.
+    bool AchievementToastActive();
+    void DrawAchievementToast();
 
     // Settings > Advanced > Check for Updates (update_dialog.cpp, the check
     // itself is update/updater.h): the row's value and help lines, and its

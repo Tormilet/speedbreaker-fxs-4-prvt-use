@@ -18,6 +18,7 @@
 #include "quit_game.h"
 
 #include <apu/audio.h>       // the 7.1 Speakers row's note: the output's channels
+#include <game/achievements.h>  // the Achievements page: the list, Reset
 #include <game/language.h>  // the Language row's note: what the installed files give
 #include <gpu/renderer.h>    // Internal Resolution's labels: what each entry renders now
 #include <region/region.h>   // the ESRB row: USA only
@@ -44,6 +45,8 @@
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_timer.h>
+
+#include <ctime>  // the Achievements page: when one unlocked
 
 namespace ui
 {
@@ -80,6 +83,12 @@ namespace ui
         uint32_t s_padTaken = 0;          // the input a wait took, owned from ImGui until it's let go
         bool s_padWaitedThisFrame = false;
         bool s_describedPadReset = false;
+        // Settings > Achievements: Reset's row, or an achievement's (its id;
+        // 0: none) under the cursor; Reset asks twice (A again before this,
+        // SDL ticks in ms).
+        bool s_describedAchReset = false;
+        uint32_t s_describedAch = 0;
+        uint64_t s_achResetArmedUntil = 0;
 
         void EndWait()
         {
@@ -187,6 +196,8 @@ namespace ui
                 return !settings::Info(Id::GameLanguage).hidden || !settings::Info(Id::BlackEdition).hidden;
             if (c == Category::Mods)
                 return mods::Available();
+            if (c == Category::Achievements)  // none without the game's SPA
+                return !achievements::Data().achievements.empty();
 #if defined(__APPLE__) && TARGET_OS_IOS
             if (c == Category::Controls)  // the keyboard's rows, or the controller's
                 return SDL_HasKeyboard() || hid::PlayerOneGamepad();
@@ -953,6 +964,111 @@ namespace ui
                 OpenUpdateDialog();
         }
 
+        // Settings > Achievements, under its options: Reset Achievements (A
+        // twice within four seconds), then one row per achievement, its
+        // gamerscore in the accent once unlocked, "Locked" dimmed before.
+        // The rows take the cursor only so a controller scrolls the list;
+        // the help line says what each is for and when it unlocked.
+        constexpr uint64_t kResetArmMs = 4000;
+
+        void AchievementRows(float valueWidth)
+        {
+            const uint64_t now = SDL_GetTicks();
+            const bool armed = now < s_achResetArmedUntil;
+            const int unlocked = achievements::UnlockedCount();
+            const char* value = unlocked == 0 ? "None yet" : armed ? "Press again" : "Reset";
+            if (ActionRow("achievements-reset", "Reset Achievements", value, valueWidth, s_describedAchReset) && unlocked > 0)
+            {
+                if (armed)
+                {
+                    fprintf(stderr, "[settings] menu: achievements reset\n");
+                    achievements::ResetAll();
+                    s_achResetArmedUntil = 0;
+                }
+                else
+                    s_achResetArmedUntil = now + kResetArmMs;
+            }
+
+            const float rowHeight = RowHeight();
+            for (const achievements::Achievement& a : achievements::Data().achievements)
+            {
+                const bool got = achievements::IsUnlocked(a.id);
+                ImGui::PushID(int(a.id));
+                ImGui::TableNextRow(ImGuiTableRowFlags_None, rowHeight);
+                ImGui::TableNextColumn();
+                ImGui::SetCursorPosX(ImGui::GetCursorPosX() + LabelInset());
+                const ImVec2 labelPos = ImGui::GetCursorScreenPos();
+                ImGui::Selectable("##achievement", false, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap,
+                    ImVec2(0, rowHeight));
+                const bool focused = ImGui::IsItemFocused();
+                if (focused || (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenOverlappedByItem) && s_described == Id::Count))
+                    s_describedAch = a.id;
+                const float mid = (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f;
+                ImDrawList* draw = ImGui::GetWindowDrawList();
+                draw->AddText(ImVec2(labelPos.x, CentredTextTop(mid)), ImGui::GetColorU32(got ? ImGuiCol_Text : ImGuiCol_TextDisabled),
+                    a.name.c_str());
+                ImGui::TableNextColumn();
+                const float arrow = ImGui::GetFrameHeight();
+                ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (rowHeight - arrow) * 0.5f);
+                const ImVec2 min = ImGui::GetCursorScreenPos();
+                ImGui::Dummy(ImVec2(valueWidth + arrow * 2, arrow));
+                const std::string score = got ? std::to_string(a.gamerscore) + "G" : std::string("Locked");
+                const ImVec2 size = ImGui::CalcTextSize(score.c_str());
+                draw->AddText(ImVec2(min.x + arrow + (valueWidth - size.x) * 0.5f, CentredTextTop(mid)),
+                    got ? ImGui::GetColorU32(ImGuiCol_PlotLines) : ImGui::GetColorU32(ImGuiCol_TextDisabled), score.c_str());
+                ImGui::PopID();
+            }
+        }
+
+        // The help line for that page's own rows; false when the cursor is on neither.
+        bool AchievementHelp()
+        {
+            const int count = int(achievements::Data().achievements.size()), unlocked = achievements::UnlockedCount();
+            int total = 0;
+            for (const achievements::Achievement& a : achievements::Data().achievements)
+                total += a.gamerscore;
+            const std::string summary = std::format("{} of {} unlocked, {} of {} gamerscore.", unlocked, count,
+                achievements::UnlockedScore(), total);
+            if (s_describedAchReset)
+            {
+                ImGui::TextWrapped("Forgets every achievement unlocked, so a new career earns them again. Your saves and "
+                                   "careers aren't touched.");
+                if (SDL_GetTicks() < s_achResetArmedUntil)
+                {
+                    PushAccentText();
+                    ImGui::TextUnformatted("Press A again to reset them all.");
+                    PopAccentText();
+                }
+                else
+                    ImGui::TextDisabled("%s", summary.c_str());
+                return true;
+            }
+            const achievements::Achievement* a = s_describedAch ? achievements::Data().Find(s_describedAch) : nullptr;
+            if (!a)
+                return false;
+            int64_t when = 0;
+            if (achievements::IsUnlocked(a->id, &when))
+            {
+                ImGui::TextWrapped("%s", a->unlocked.c_str());
+                char date[64] = "";
+                if (when > 0)
+                {
+                    const std::time_t t = std::time_t(when);
+                    if (const std::tm* local = std::localtime(&t))
+                        std::strftime(date, sizeof(date), " on %Y-%m-%d at %H:%M", local);
+                }
+                PushAccentText();
+                ImGui::Text("Unlocked%s, %uG.", date, unsigned(a->gamerscore));
+                PopAccentText();
+            }
+            else
+            {
+                ImGui::TextWrapped("%s", a->locked.c_str());
+                ImGui::TextDisabled("Locked, %uG. %s", unsigned(a->gamerscore), summary.c_str());
+            }
+            return true;
+        }
+
         bool QuitPromptOpen()
         {
 #if SB_QUIT_GAME
@@ -1033,6 +1149,8 @@ namespace ui
 
         void HelpLine()
         {
+            if (AchievementHelp())
+                return;
             if (s_describedUpdate)
             {
                 UpdateRowHelp();
@@ -1417,6 +1535,8 @@ namespace ui
             for (ImGuiKey key = ImGuiKey_GamepadStart; key <= ImGuiKey_GamepadRStickDown; key = ImGuiKey(key + 1))
                 ImGui::SetKeyOwner(key, ImHashStr("controller-row"));
         s_describedPadReset = false;
+        s_describedAchReset = false;
+        s_describedAch = 0;
         // For the B check at the end: B's nav cancel (in ImGui's NewFrame,
         // before this) takes the waiting row's focus, and KeyRow then ends
         // the wait before that check could see it.
@@ -1505,6 +1625,9 @@ namespace ui
                     if (category == Category::Wheel)
                         for (const char* text : { "Start", "17/17" })
                             valueWidth = std::max(valueWidth, ImGui::CalcTextSize(text).x);
+                    if (category == Category::Achievements)
+                        for (const char* text : { "None yet", "Press again", "Reset", "Locked", "350G" })
+                            valueWidth = std::max(valueWidth, ImGui::CalcTextSize(text).x);
                     valueWidth += 2 * kSpaceM * s;
                     float arrow = ImGui::GetFrameHeight();
                     ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, cellPadding);
@@ -1539,6 +1662,8 @@ namespace ui
                                 }
                         if (category == Category::Wheel)
                             CalibrateRow(valueWidth);
+                        if (category == Category::Achievements)
+                            AchievementRows(valueWidth);
                         if (category == Category::Advanced)
                         {
                             BugReportRow(valueWidth);

@@ -575,7 +575,8 @@ namespace ui
             info.Device = s_target.device;
             info.QueueFamily = s_target.queueFamily;
             info.Queue = s_target.queue;
-            info.DescriptorPoolSize = IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE + 8;
+            // The font atlas, and the 15 achievement icons (ui/achievement_toast.cpp).
+            info.DescriptorPoolSize = IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE + 8 + 16;
             // Buffers and textures are recycled after ImageCount UI frames;
             // the presenter keeps 2 frames in flight.
             info.MinImageCount = 2;
@@ -1066,6 +1067,8 @@ namespace ui
             return false;
         if (s_settingsOpen || s_modal)
             return true;
+        if (AchievementToastActive())
+            return true;
         std::lock_guard lock(s_toastMutex);
         return !s_toast.empty() || !s_toastQueue.empty();
     }
@@ -1096,7 +1099,8 @@ namespace ui
             toastText = CurrentToastLocked();
         }
         bool toast = !toastText.empty();
-        if (!s_modal && !s_settingsOpen && !perf && !toast)
+        const bool achievement = AchievementToastActive();
+        if (!s_modal && !s_settingsOpen && !perf && !toast && !achievement)
             return false;
         ImGui_ImplVulkan_NewFrame();
         FollowPlayerOne();
@@ -1165,6 +1169,8 @@ namespace ui
         }
         if (toast)
             DrawToast(toastText);
+        if (achievement)
+            DrawAchievementToast();
         ImGui::Render();
         ImDrawData* data = ImGui::GetDrawData();
         s_frameBuilt = data && data->CmdLists.Size > 0;  // (CmdListsCount is obsolete in 1.92)

@@ -521,6 +521,15 @@ original disc already holds, with no mod: ten more bonus cars, a circuit, two sp
 Edition Challenge. It takes effect the next time the game starts. A save made with it on still
 loads with it off; that content is hidden again.
 
+**Achievements:** the Xbox 360's 15 achievements, one for each Blacklist rival, unlock when the
+game awards them, as on the console: the game's own call, at the moment you take a rival's spot.
+Their names, descriptions, gamerscore and icons come from your own `default.xex`. A notification
+pops up at the bottom of the screen with a soft chime; the page lists them all and what you have
+earned. They are kept for every career at once, as the 360 kept them per gamer, in
+`achievements.txt` in the user data folder; Reset Achievements (asked twice) forgets them, for a
+new career to earn them again. Notifications (On), Notification Sound (On; at the Master Volume,
+none while muted).
+
 **Audio:** Master Volume (100%), Mute (Off), Mute in Background (Off), which silences the
 game while its window isn't in front, and 7.1 Speakers (Off). The game's sound is 5.1, so on a
 7.1 speaker system one pair of surround speakers stays silent; with 7.1 Speakers on, the two
