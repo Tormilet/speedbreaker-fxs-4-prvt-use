@@ -119,7 +119,7 @@ namespace game
 void GameFrameTime(PPCRegister& r3)
 {
     // Settings > Cheats: before the frame runs, on its thread.
-    cheats::Tick();
+    cheats::Tick(double(int32_t(r3.u32)) / 65536.0);
     // Whatever the frame is given below (or its measured time), on every path.
     struct AddToClock
     {

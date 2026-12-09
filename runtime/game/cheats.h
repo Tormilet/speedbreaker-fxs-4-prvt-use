@@ -9,5 +9,7 @@ namespace cheats
 {
     // Once per game frame, on the game's main thread before the frame runs
     // (game/frame_time.cpp's GameFrameTime): applies the rows that are on.
-    void Tick();
+    // `frameMs`: the frame's measured length, which paces the scan (the same
+    // megabytes a second at 60, 120 fps or any other rate).
+    void Tick(double frameMs);
 }

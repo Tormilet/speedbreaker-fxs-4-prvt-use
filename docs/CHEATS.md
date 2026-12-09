@@ -61,10 +61,12 @@ is never set below what the game holds.
 | Nitrous | `0x8208DF10`; `0x8208E020` in drag races | `+0xA4` |
 | Speedbreaker | `0x820928F0`, `0x82092A14` | `+0x84` |
 
-While one of the two rows is on, the physical heap's committed pages are scanned 2 MB a frame for
-those vtables (`cheats::rules::FindWords`: 16 words compared at a time, without a branch per word,
-which the compiler vectorizes; about 0.1 ms a frame, a sweep of a few hundred megabytes in a few
-seconds). An object is followed only if its bar reads as a fraction, so a stray word equal to a
+While one of the two rows is on, the physical heap's committed pages are scanned for those vtables,
+2 MB a 60 fps frame and in proportion to the frame's measured length at other rates (1 MB a frame
+at 120 fps: the same megabytes a second), between 256 KB and 4 MB a frame
+(`cheats::rules::FindWords`: 16 words compared at a time, without a branch per word, which the
+compiler vectorizes; about 0.07 ms a 60 fps frame, 0.03 ms a 120 fps one, a sweep of a few hundred
+megabytes in a few seconds). An object is followed only if its bar reads as a fraction, so a stray word equal to a
 vtable is left alone. Each frame, a followed object that still has its vtable and a fraction for a
 bar gets the bar filled; one that doesn't is dropped, so memory freed or reused since is never
 written (the scan picks it up again if it becomes one of those objects again). At most 32 objects per bar.
@@ -82,3 +84,13 @@ page: the player's bar held in races, drag races and pursuits, the opponents' an
 The decisions (which bar reads as a fraction, the cash keeper, the scan) are in
 `runtime/game/cheats_rules.h`, header only, checked by `tests/cheats_rules_test.cpp` with the rows
 themselves.
+
+## Frame rate and world step
+
+`cheats::Tick()` runs once a frame, before the frame, whatever the frame rate or the length of the
+world step (the 120 fps Simulation Rate of `feature/world-step-120` included): the bars are filled
+at the start of each frame, so at most the steps of one frame are spent before they are full
+again, and the money rows read and write the same block at any rate. The scan is paced by the
+frame's length (above), not by the number of frames. The external trainer these cheats came from
+was run on a 120-world-step build with the same results: the player's bar held, the others spent.
+

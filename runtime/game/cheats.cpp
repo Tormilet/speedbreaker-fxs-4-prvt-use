@@ -16,8 +16,9 @@
 // 0x8208DF10, and 0x8208E020 in drag races; Speedbreaker: 0x820928F0 and
 // 0x82092A14), the bar a float from 0 to 1 at +0xA4 (nitrous) or +0x84
 // (Speedbreaker). A scan goes through the physical heap's committed pages a
-// little each frame (kScanBytes; a block of 16 words is one vectorized
-// compare) and keeps what it finds; each frame, a kept object still of its
+// little each frame (ScanBudget, paced by the frame's length, so the same at
+// any frame rate; a block of 16 words is one vectorized compare) and keeps
+// what it finds; each frame, a kept object still of its
 // class with its bar still a fraction gets the bar filled, any other is
 // dropped. The game reuses the objects from race to race, so after the first
 // race they are found at once.
@@ -66,9 +67,21 @@ namespace
     constexpr uint32_t kSpeedbreakerVtable2 = 0x82092A14;
     constexpr uint32_t kSpeedbreakerBar = 0x84;
 
-    // Physical heap scanned per frame while a bar's row is on: a sweep of a
-    // few hundred megabytes takes a few seconds, about 0.1 ms a frame.
-    constexpr uint32_t kScanBytes = 2u << 20;
+    // Physical heap scanned while a bar's row is on: 2 MB a 60 fps frame
+    // (120 MB a second), in proportion at other frame rates, so a frame at
+    // 120 fps scans 1 MB. A sweep of a few hundred megabytes takes a few
+    // seconds; about 0.1 ms a 60 fps frame.
+    constexpr uint32_t kScanBytes = 2u << 20;  // a 60 fps frame's share
+    constexpr uint32_t kScanBytesMin = 256u << 10;
+    constexpr uint32_t kScanBytesMax = 4u << 20;
+
+    uint32_t ScanBudget(double frameMs)
+    {
+        if (!(frameMs > 0.0))  // NaN, 0 or negative: a 60 fps frame's share
+            return kScanBytes;
+        const double bytes = double(kScanBytes) * frameMs / (1000.0 / 60.0);
+        return uint32_t(std::clamp(bytes, double(kScanBytesMin), double(kScanBytesMax))) & ~3u;
+    }
     // Objects followed per bar: a race's cars, and a few to spare.
     constexpr size_t kMaxObjects = 32;
 
@@ -308,7 +321,7 @@ namespace
 
 namespace cheats
 {
-    void Tick()
+    void Tick(double frameMs)
     {
         const bool infiniteCash = settings::GetBool(Id::CheatMoney);
         const bool maxCash = settings::GetBool(Id::CheatMaxMoney);
@@ -336,7 +349,7 @@ namespace cheats
         KeepMoney(base, infiniteCash, maxCash, maxBounty);
         if (!scanning)
             return;
-        Scan(base, kScanBytes);
+        Scan(base, ScanBudget(frameMs));
         for (Bar& bar : s_bars)
             if (bar.on)
                 FillBars(base, bar);
