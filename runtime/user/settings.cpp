@@ -88,11 +88,11 @@ namespace settings
             { 30, "30", "30 fps" },
         };
 
-        // Simulation Rate (game/world_step.h): the world's steps a second.
+        // Simulation Rate (game/world_step.h): the world's steps a second,
+        // shown in the menu as Frame Rate's 120 fps.
         constexpr EnumEntry kWorldStepEntries[] = {
             { game::world_step::kSettingOff, "off", "Off" },
-            { game::world_step::kSettingMatchDisplay, "auto", "Match Display" },
-            { game::world_step::kSetting120, "120", "120" },
+            { game::world_step::kSetting120, "120", "120 fps" },
         };
 
         // Screen Resolution (iOS): the drawables at this percentage of the
@@ -362,13 +362,15 @@ namespace settings
               .table = "video", .key = "smooth_motion", .label = "Smooth Motion",
               .description = kSmoothMotionDescription,
               .env = "NFSMW_HFR", .defaultValue = 0 },
-            // Simulation Rate (game/world_step.h): at launch, the step being
-            // stored once, when the game builds its stepper.
+            // Simulation Rate (game/world_step.h): Frame Rate's 120 fps, kept
+            // apart so frame_rate keeps its values. No row of its own: the
+            // menu's Frame Rate row shows and sets it. At launch, the step
+            // being stored once, when the game builds its stepper.
             { .id = Id::WorldStep, .category = Category::Display, .type = Type::Enum, .apply = Apply::Restart,
               .table = "video", .key = "world_step", .label = "Simulation Rate",
-              .description = "Runs the world in 1/120 s steps (or the display's rate) instead of the Xbox 360's 1/60, one frame each: "
-                             "smoother, but car physics differ slightly, so not for speedruns or comparing times. Needs a fast CPU; "
-                             "Fix Timebug is on with it.",
+              .description = "120 fps runs the world in 1/120 s steps instead of the Xbox 360's 1/60, a frame each: smoother, but "
+                             "car physics differ slightly (not for speedruns or comparing times). Needs a fast CPU; Fix Timebug is "
+                             "on with it.",
               .env = "NFSMW_WORLD_STEP", .defaultValue = 0, .entries = kWorldStepEntries },
             { .id = Id::PresentScale, .category = Category::Display, .type = Type::Enum, .apply = Apply::Live, .hidden = kPresentScaleHidden,
               .table = "video", .key = "present_scale", .label = "Screen Resolution",

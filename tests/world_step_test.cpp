@@ -1,8 +1,9 @@
 // SpeedBreaker. GPL-3.0-or-later (see COPYING).
 //
-// game/world_step.h: Simulation Rate's choice of rate (Match Display), the
-// diagnostic's parsing, the runner's cap, the carried front end ticks and the
-// [worldstep] window (path B of the 120 fps study).
+// game/world_step.h: Frame Rate's 120 fps (Simulation Rate) against the
+// diagnostic, the displays it shows evenly on, the diagnostic's parsing, the
+// runner's cap, the carried front end ticks and the [worldstep] window (path
+// B of the 120 fps study).
 #include <game/world_step.h>
 
 #include <cmath>
@@ -38,28 +39,18 @@ int main()
 
     Check(StepCap(82.5) == 8 && StepCap(72) == 7, "fractional and low rates round");
 
-    // Match Display: the display's rate over the smallest whole number that
-    // brings it to 120 or below, if 72 or more.
-    Check(AutoHz(120.0) == 120 && AutoHz(119.88) == 120, "120 Hz (and 119.88): 120");
-    Check(AutoHz(240.0) == 120 && AutoHz(360.0) == 120 && AutoHz(480.0) == 120, "240, 360, 480 Hz: 120, 2-4 refreshes a frame");
-    Check(AutoHz(143.86) == 72 && AutoHz(144.0) == 72, "144 Hz: 72, 2 refreshes a frame");
-    Check(AutoHz(165.0) == 82.5, "165 Hz: 82.5");
-    Check(AutoHz(180.0) == 90 && AutoHz(90.0) == 90, "90 and 180 Hz: 90");
-    Check(AutoHz(100.0) == 100 && AutoHz(75.0) == 75, "100 and 75 Hz: themselves");
-    Check(AutoHz(60.0) == 0 && AutoHz(59.94) == 0 && AutoHz(50.0) == 0, "60 Hz and below: the console's 60");
-    Check(AutoHz(0.0) == 0 && AutoHz(-1.0) == 0, "an unknown rate: the console's 60");
-    for (double hz = 61.0; hz <= 600.0; hz += 0.5)
-    {
-        const double r = AutoHz(hz);
-        Check(r == 0 || (r >= kMinAutoHz && r <= kMaxAutoHz && !PowerOfTwoHz(r)), "Match Display stays in 72-120 and off powers of two");
-    }
+    // The setting against the diagnostic.
+    Check(ResolveHz(kSettingOff, 0) == 0, "Off: the console's 60");
+    Check(ResolveHz(kSetting120, 0) == 120, "120 fps");
+    Check(ResolveHz(kSettingOff, 90) == 90 && ResolveHz(kSetting120, 60) == 0, "the diagnostic wins, 60 too");
     Check(PowerOfTwoHz(64) && PowerOfTwoHz(128) && !PowerOfTwoHz(120) && !PowerOfTwoHz(82.5), "powers of two");
 
-    // The setting against the diagnostic and the display.
-    Check(ResolveHz(kSettingOff, 0, 144.0) == 0, "Off: the console's 60 on any display");
-    Check(ResolveHz(kSetting120, 0, 60.0) == 120, "120: 120 whatever the display (variable refresh)");
-    Check(ResolveHz(kSettingMatchDisplay, 0, 144.0) == 72, "Match Display: the display's");
-    Check(ResolveHz(kSettingOff, 90, 60.0) == 90 && ResolveHz(kSetting120, 60, 120.0) == 0, "the diagnostic wins, 60 too");
+    // Refreshes a 120 Hz vblank is: even on 120, 240, 360 Hz (and their
+    // 119.88 kin); 144 and 165 Hz only with variable refresh.
+    Check(RefreshesPer120(120.0) == 1 && RefreshesPer120(119.88) == 1, "120 Hz: 1 refresh a frame");
+    Check(RefreshesPer120(240.0) == 2 && RefreshesPer120(239.76) == 2 && RefreshesPer120(360.0) == 3, "240 and 360 Hz: 2 and 3");
+    Check(RefreshesPer120(144.0) == 0 && RefreshesPer120(165.0) == 0 && RefreshesPer120(180.0) == 0, "144, 165, 180 Hz: none");
+    Check(RefreshesPer120(60.0) == 0 && RefreshesPer120(0.0) == 0, "60 Hz and unknown: none");
 
     // Carried ticks: 1200 a second at any rate, 1000 for the memory card.
     {

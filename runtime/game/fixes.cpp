@@ -660,7 +660,7 @@ namespace fixes
         else if (game::world_step::Active())
         {
             s_fixTimebug = true;
-            fprintf(stderr, "[fixes] Timebug: on with Simulation Rate (the setting itself stays off)\n");
+            fprintf(stderr, "[fixes] Timebug: on with Frame Rate's 120 fps (the setting itself stays off)\n");
         }
         if (settings::GetBool(settings::Id::FixCopSpoilerDamage))
         {
