@@ -98,7 +98,14 @@ namespace video
         // test and the 120.000 Hz free-running vblank slipped a refresh every
         // 2-3 minutes against its 120.007, dropping frames for a few seconds.
         static constexpr double kMaxRmsGuestNs = 750'000;
-        static double MaxRmsNs() { return GuestHz() == 60.0 ? kMaxRmsNs : kMaxRmsGuestNs; }
+        // Once accepted there, kept up to 1 ms: the same TV, full screen,
+        // measured 0.59-0.77 ms and the lock came and went 25 times in 12
+        // minutes at a 0.75 ms edge (2026-12-09, test6).
+        static constexpr double kMaxRmsGuestHeldNs = 1'000'000;
+        static double MaxRmsNs(bool held = false)
+        {
+            return GuestHz() == 60.0 ? kMaxRmsNs : held ? kMaxRmsGuestHeldNs : kMaxRmsGuestNs;
+        }
         static constexpr double kMinSpanNs = 10e9;        // 10 s
         static constexpr double kMaxRejected = 0.1;       // of the window
 
@@ -118,7 +125,7 @@ namespace video
         };
         // Fits samples [first, end): two passes, the second without outliers.
         Line Fit(size_t first) const;
-        bool Acceptable(const Line& line, bool needSpan) const;
+        bool Acceptable(const Line& line, bool needSpan, bool held = false) const;
 
         static constexpr int64_t kWindowNs = 20'000'000'000;
         static constexpr size_t kKeepSamples = 720;

@@ -300,6 +300,43 @@ bool RealTimeFramesAtLeastOne()
     return StepHz() > 60;
 }
 
+// The frames AdvanceRealTime counts, as the console's RealTimeFrames would
+// (at least 1 a frame): RealTimeFramesShadow, before `add r10,r10,r8` at
+// 0x823C673C, r8 the frames it adds (0 at a frame under 1/60 s with
+// Simulation Rate over 60, see above).
+namespace
+{
+    std::atomic<uint32_t> s_shadowFrames{ 0 };
+}
+
+void RealTimeFramesShadow(PPCRegister& r8)
+{
+    s_shadowFrames.fetch_add(std::max<uint32_t>(r8.u32, 1), std::memory_order_relaxed);
+}
+
+// The particles' per-frame gate: the dynamic vertex buffer manager at
+// 0x82909730 fills the emitters' particles once a RealTimeFrames value (+0x58
+// keeps the value filled for: sub_8243B0B0 from the emitter render
+// sub_8222ADC0, which then draws them, and the ends sub_8243B100,
+// sub_82447450 and the render's own at 0x8222B0A4). With Simulation Rate over
+// 60, RealTimeFrames counts real 1/60 s, so every other frame at 120 found its
+// value filled already and drew no particles: smoke, dust and sparks flickered
+// (2026-12-09, test6: the main menu's and the start's tyre smoke). The gate
+// keys on the frames counted as at 60 instead: each frame fills its own.
+// ParticleGateFrame{R9,R10}, after each of the four `lwz rN,-0x2794(...)` of
+// RealTimeFrames there (0x8243B0C8 r9; 0x8243B110, 0x82447460, 0x8222B0B4 r10).
+void ParticleGateFrameR9(PPCRegister& r9)
+{
+    if (StepHz() > 60)
+        r9.u64 = s_shadowFrames.load(std::memory_order_relaxed);
+}
+
+void ParticleGateFrameR10(PPCRegister& r10)
+{
+    if (StepHz() > 60)
+        r10.u64 = s_shadowFrames.load(std::memory_order_relaxed);
+}
+
 // FrontEndTicks, before `fctiwz f13,f0` at 0x82284B50 (sub_82284AE0, from the
 // front end's service sub_82285F60 each frame): f0 is the frame's time
 // ([0x82A39660], s) times 1200, the front end's (menus, HUD animations) ticks,
