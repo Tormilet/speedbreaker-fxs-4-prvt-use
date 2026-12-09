@@ -166,6 +166,20 @@ namespace cheats::rules
     constexpr uint32_t kDriverClassSlot = 0x58;
     constexpr int kDriverPlayer = 0;
 
+    // Whether the car has nitrous fitted, as the game's IEngine::HasNOS asks it
+    // (0x824225A8, shared by both classes): the nos attributes' layout at bar
+    // object + 0xD0, their NOS_CAPACITY (+0x10) and TORQUE_BOOST (+0x4) both
+    // above 0. Without it the game spends none and gives no boost, so a full
+    // bar would only be shown, never used: the bar is left alone.
+    constexpr uint32_t kNosInfoFromBarObject = 0xD0;
+    constexpr uint32_t kNosCapacity = 0x10;
+    constexpr uint32_t kNosTorqueBoost = 0x4;
+
+    constexpr bool NitrousFitted(float capacity, float torqueBoost)
+    {
+        return capacity > 0.0f && torqueBoost > 0.0f;  // NaN: not fitted
+    }
+
     // The getter's code, followed as far as a getter goes: `addi r3,r3,d`
     // (a this adjustment), `b` (to the body), then `lwz/lhz/lbz r3,d(r3)` or
     // `li r3,N` before `blr`. `load(address, word)` reads a guest word (false:

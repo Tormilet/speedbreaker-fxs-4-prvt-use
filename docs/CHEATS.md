@@ -8,7 +8,7 @@ How these were found, what else the game holds and what could come next: [CHEATS
 
 | Row | `[cheats]` key | Variable | What it does |
 |---|---|---|---|
-| Infinite Nitrous | `infinite_nitrous` | `NFSMW_CHEAT_NITROUS` | Keeps your nitrous bar full, the drag race's too; opponents and cops spend theirs as usual. |
+| Infinite Nitrous | `infinite_nitrous` | `NFSMW_CHEAT_NITROUS` | Keeps your nitrous bar full, the drag race's too, on a car with nitrous fitted; opponents and cops spend theirs as usual. |
 | Infinite Speedbreaker | `infinite_speedbreaker` | `NFSMW_CHEAT_SPEEDBREAKER` | Keeps the Speedbreaker bar full: the game's own switch stops it being spent, the scan fills it. |
 | Infinite Money | `infinite_money` | `NFSMW_CHEAT_MONEY` | Spending gives the cash back; prizes are kept. |
 | Max Money | `max_money` | `NFSMW_CHEAT_MAX_MONEY` | Raises the cash to 999,999 and keeps it there. |
@@ -82,6 +82,12 @@ megabytes in a few seconds). An object is followed only if its bar reads as a fr
 vtable is left alone. Each frame, a followed object that still has its vtable and a fraction for a
 bar gets the bar filled; one that doesn't is dropped, so memory freed or reused since is never
 written (the scan picks it up again if it becomes one of those objects again). At most 32 objects per bar.
+
+**Nitrous fitted.** A car without nitrous has the bar too, but the game neither spends it nor gives
+a boost: filling it would only show a full bar that does nothing. The bar is filled only when the
+car has nitrous fitted, asked as the game's `IEngine::HasNOS` does (`0x824225A8`, shared by both
+classes): the nos attributes' layout at the bar object `+0xD0`, their `NOS_CAPACITY` (`+0x10`) and
+`TORQUE_BOOST` (`+0x4`) both above 0 (field order from the decompilation's `Gen::nos`).
 
 **Whose nitrous.** The game's own nitrous code (`0x82424B8C`) asks the car the same way: the bar's
 object sits at `R + 0x58` of a larger one, whose `R + 0x48` is the owner; the owner's virtual at

@@ -196,6 +196,14 @@ namespace
         }
     }
 
+    bool NitrousFitted(uint8_t* base, uint32_t object)
+    {
+        const uint32_t info = LoadU32(base, object + rules::kNosInfoFromBarObject);
+        if (!rules::PlausiblePointer(info))
+            return false;
+        return rules::NitrousFitted(LoadBar(base, info + rules::kNosCapacity), LoadBar(base, info + rules::kNosTorqueBoost));
+    }
+
     // Fills the bars of the objects followed; drops those no longer of
     // their class or whose bar isn't a fraction any more (freed, reused).
     bool LoadWord(uint8_t* base, uint32_t at, uint32_t& word)
@@ -236,6 +244,8 @@ namespace
                 return true;
             if (bar.playerOnly && !IsPlayers(base, f))
                 return false;  // another car's: followed, not filled
+            if (bar.playerOnly && !NitrousFitted(base, f.object))
+                return false;  // no nitrous fitted: shown, never used, so left alone
             if (rules::NeedsTopUp(now))
                 StoreU32(base, f.object + bar.field, std::bit_cast<uint32_t>(rules::kFullBar));
             return false;

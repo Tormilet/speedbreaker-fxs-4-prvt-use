@@ -79,6 +79,16 @@ namespace
             "not a bar: never written");
     }
 
+    // A car with no nitrous fitted: its bar is left alone.
+    void TestNitrousFitted()
+    {
+        CHECK(rules::NitrousFitted(1.0f, 0.3f), "a bottle and a boost: fitted");
+        CHECK(!rules::NitrousFitted(0.0f, 0.3f), "no capacity: not fitted");
+        CHECK(!rules::NitrousFitted(1.0f, 0.0f), "no torque boost: not fitted");
+        CHECK(!rules::NitrousFitted(-1.0f, -1.0f), "negative: not fitted");
+        CHECK(!rules::NitrousFitted(std::numeric_limits<float>::quiet_NaN(), 0.3f), "NaN: not fitted");
+    }
+
     void TestPointers()
     {
         CHECK(!rules::PlausiblePointer(0), "null");
@@ -323,6 +333,7 @@ int main()
 {
     TestBars();
     TestPointers();
+    TestNitrousFitted();
     TestRaised();
     TestCashKeeper();
     TestCareerId();
