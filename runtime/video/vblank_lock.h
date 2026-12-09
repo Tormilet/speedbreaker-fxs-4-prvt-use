@@ -97,6 +97,9 @@ namespace video
         };
 
         VblankLock(int64_t fallbackNs, bool enabled) : m_fallbackNs(fallbackNs), m_enabled(enabled) {}
+        // The free-running period from now on (Simulation Rate, decided at
+        // launch after the lock may already exist: game/world_step_rate.h).
+        void SetFallbackNs(int64_t ns);
 
         // Vsync thread: when the vblank after the one scheduled at `prev` fires.
         int64_t Next(int64_t prev);
@@ -166,7 +169,7 @@ namespace video
         void AdaptHold(int64_t vblank, int64_t ready, int64_t presented, int64_t onScreen);
 
         mutable std::mutex m_mutex;
-        const int64_t m_fallbackNs;
+        int64_t m_fallbackNs;
         const bool m_enabled;
         RefreshEstimate m_display;
         bool m_locked = false;

@@ -6330,25 +6330,19 @@ void main()
         // Today's free-running period, 16667 us, when the display can't be
         // measured. NFSMW_VBLANK_HZ=<30..240> fixes the rate instead (no
         // lock); NFSMW_VBLANK_LOCK=0 keeps the free-running one.
-        // Simulation Rate (game/world_step.h): the vblank at the world step's
-        // rate, locked to the display where that is a whole number of its
-        // refreshes (RefreshFit::SetGuestHz, set with the rate), free-running
-        // at it elsewhere (variable refresh: the display follows it).
+        // Simulation Rate (game/world_step.h) sets the free-running period to
+        // its own when it decides, at launch (NoteGuestRate): the lock may
+        // exist before that (the present waits start with the swapchain).
         static VblankLock lock = [] {
             const char* hz = std::getenv("NFSMW_VBLANK_HZ");
             double rate = hz ? std::atof(hz) : 0.0;
             const char* on = std::getenv("NFSMW_VBLANK_LOCK");
             bool fixed = rate >= 30.0 && rate <= 240.0;
-            const double stepHz = game::world_step::Hz();
             if (fixed)
                 fprintf(stderr, "[vblank] fixed at %.4f Hz (NFSMW_VBLANK_HZ)\n", rate);
             else if (on && on[0] == '0')
-                fprintf(stderr, "[vblank] lock off (NFSMW_VBLANK_LOCK=0): free-running every %.3f ms\n", stepHz > 0 ? 1e3 / stepHz : 1e3 / 60.0);
-            else if (stepHz > 0)
-                fprintf(stderr, "[vblank] at Simulation Rate's %.4g Hz: free-running every %.3f ms until presents measure the display, "
-                                "then locked where the display refreshes a whole number of times a vblank\n", stepHz, 1e3 / stepHz);
-            const int64_t freeNs = stepHz > 0 ? int64_t(std::llround(1e9 / stepHz)) : 16'667'000;
-            return VblankLock(fixed ? int64_t(std::llround(1e9 / rate)) : freeNs, !fixed && !(on && on[0] == '0'));
+                fprintf(stderr, "[vblank] lock off (NFSMW_VBLANK_LOCK=0): free-running every 16.667 ms\n");
+            return VblankLock(fixed ? int64_t(std::llround(1e9 / rate)) : 16'667'000, !fixed && !(on && on[0] == '0'));
         }();
         // At a multiple of 60 Hz: NFSMW_PRESENT_HOLD=0 presents new frames
         // when ready (the lock alone, for comparison).
@@ -6492,12 +6486,18 @@ void main()
 
     void NoteGuestRate()
     {
-        if (!s_window)
-            return;
-        UpdateRefreshMultiple(SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(s_window)));
         const double guest = RefreshFit::GuestHz();
         if (guest == 60.0)
             return;
+        // The vblank free-runs at the guest's rate until presents measure the
+        // display (NFSMW_VBLANK_HZ, a fixed rate of its own, stays).
+        const char* fixedHz = std::getenv("NFSMW_VBLANK_HZ");
+        const double fixedRate = fixedHz ? std::atof(fixedHz) : 0.0;
+        if (!(fixedRate >= 30.0 && fixedRate <= 240.0))
+            GuestVblank().SetFallbackNs(int64_t(std::llround(1e9 / guest)));
+        if (!s_window)
+            return;
+        UpdateRefreshMultiple(SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(s_window)));
         const double hz = WindowDisplayHz();
         const int multiple = s_refreshMultiple.load(std::memory_order_relaxed);
         if (RefreshFit::MultipleOf(hz) >= 1)

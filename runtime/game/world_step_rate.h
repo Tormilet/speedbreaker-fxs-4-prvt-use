@@ -10,11 +10,13 @@
 
 namespace game::world_step
 {
-    // Main thread, after video::Initialize (the window's display is known):
-    // decides the rate and says so in the log. Hz() calls it if nothing has.
+    // Main thread, after video::Initialize (the window's display is known)
+    // and the release is (region::Select), before the guest runs: decides the
+    // rate, tells the guest vblank, and says so in the log.
     void Init();
 
-    // The world's step rate this run, 0 for the console's 1/60 s.
+    // The world's step rate this run, 0 for the console's 1/60 s (and before
+    // Init: the game's own threads only ask after it).
     double Hz();
 
     // A rate other than the console's: the world in steps of 1/Hz() s and
