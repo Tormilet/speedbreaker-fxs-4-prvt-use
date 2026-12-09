@@ -527,6 +527,11 @@ target_include_directories(black_edition_test SYSTEM PRIVATE ${ROOT}/tools/Xenon
 sb_test(fixes_rows_test SOURCES ${SB_SETTINGS_SOURCES})
 target_link_libraries(fixes_rows_test PRIVATE ${SB_SETTINGS_LIBS})
 target_include_directories(fixes_rows_test SYSTEM PRIVATE ${ROOT}/tools/XenonRecomp/thirdparty/tomlplusplus/include)
+# Settings > Cheats: its decisions (game/cheats_rules.h, header only: the bars,
+# the cash keeper, the scan) and its rows ([cheats], the variables, off by default).
+sb_test(cheats_rules_test SOURCES ${SB_SETTINGS_SOURCES})
+target_link_libraries(cheats_rules_test PRIVATE ${SB_SETTINGS_LIBS})
+target_include_directories(cheats_rules_test SYSTEM PRIVATE ${ROOT}/tools/XenonRecomp/thirdparty/tomlplusplus/include)
 # Settings > Game > Language (game/language.h, header only, and the option in
 # user/settings.cpp): English untouched for every caller, the game's ten
 # languages, the movie suffix by the files present, what the files give.

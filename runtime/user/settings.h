@@ -167,6 +167,12 @@ namespace settings
         MirrorInChaseCams,
         TipsOnLoadscreens,
         Subtitles,
+        // Cheats (the [cheats] table): game/cheats.cpp
+        CheatNitrous,
+        CheatSpeedbreaker,
+        CheatMoney,
+        CheatMaxMoney,
+        CheatMaxBounty,
         // Mods (the [mods] table): game/mods.cpp
         GamepadPrompts,
         HdHudMod,
@@ -187,7 +193,7 @@ namespace settings
     enum class Category : uint8_t
     {
         Display, Graphics, Audio, Input, Wheel, Controls,
-        Game, Fixes, Mods, Advanced, Count
+        Game, Fixes, Cheats, Mods, Advanced, Count
     };
     enum class Apply : uint8_t { Live, Restart };
 

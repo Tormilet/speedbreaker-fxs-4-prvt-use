@@ -563,6 +563,13 @@ Cams (Hidden takes the rear-view mirror out of the two chase cameras) and Tips o
 (Hidden shows neither a tip nor the gamepad layout while loading). Fix Timebug, Fix Cop Spoiler
 Damage, Intro Videos and Main Menu Quit take effect the next time the game starts.
 
+**Cheats:** Infinite Nitrous, Infinite Speedbreaker, Infinite Money (spending gives the cash
+back), Max Money and Max Bounty (each raised to 999,999 and kept there). All start off; with all of
+them off the game is untouched. They take effect at once; Infinite Nitrous fills only your car's
+bar, and saving the game keeps the cash and bounty they gave. The two bars were found
+on the USA release; the European releases aren't mapped for them yet. Details in
+[docs/CHEATS.md](docs/CHEATS.md).
+
 **Advanced:** Asynchronous Shaders (On: an object is skipped for a frame or two while its shader
 compiles, instead of the game stuttering), Performance Overlay (Off: fps, frame times, and CPU
 and GPU time per frame), **Save Bug Report**, Check for Updates at Startup (On: once at each
