@@ -242,6 +242,13 @@ namespace video
         return m_locked && m_hold && m_display.multiple >= 2 ? m_display.multiple : 1;
     }
 
+    void VblankLock::SetFallbackNs(int64_t ns)
+    {
+        std::lock_guard lock(m_mutex);
+        if (ns > 0)
+            m_fallbackNs = ns;
+    }
+
     bool VblankLock::Locked() const
     {
         std::lock_guard lock(m_mutex);

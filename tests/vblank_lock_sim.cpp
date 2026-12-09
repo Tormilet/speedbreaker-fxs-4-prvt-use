@@ -773,6 +773,8 @@ static bool GuestRate(double guest)
         { "driving (9+-2 ms, 1% at 20, scaled)", 9 * f, 2 * f, 0.01, 20 * f },
         { "heavy (14+-1.5 ms, 2% at 20, scaled)", 14 * f, 1.5 * f, 0.02, 20 * f },
     };
+    // Displays a vblank is 1-3 refreshes of: 120, 240, 360 (and 119.88) at
+    // 120; 144 and 216 at 72 (a 72 Hz panel too, as a harder case).
     std::vector<double> displays;
     for (int m = 1; m <= 3; m++)
         if (guest * m <= 360.0)
@@ -791,8 +793,12 @@ static bool GuestRate(double guest)
             o.multiple = RefreshFit::MultipleOf(hz);
             o.trueMultiple = o.multiple;
             const Row row = RunSeeds(hz, s, o, 3, 31);
+            // At one refresh a vblank the lock slips a refresh now and then
+            // to drain queued frames, as at 60 Hz: the rate may sit a little
+            // under the display's there.
             const double want = hz / std::max(o.multiple, 1);
-            const bool pass = row.locked && !row.follows && std::abs(row.vblankHz - want) < 0.01
+            const double tolerance = o.multiple == 1 ? std::max(0.01, want * 1e-3) : 0.01;
+            const bool pass = row.locked && !row.follows && std::abs(row.vblankHz - want) < tolerance
                 && Pct(row.sum.uneven, row.sum.newFrames) <= 2.0 * Pct(row.sum.missed, row.sum.newFrames) + 0.5;
             ok &= pass;
             printf("%-38s %9.2f %4d %8.1f %9.4f %8llu %8.2f %8.2f %7.1f %s\n", s.name, hz, o.multiple, row.lockAt, row.vblankHz,

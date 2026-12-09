@@ -18,6 +18,7 @@ namespace
 {
     std::once_flag s_once;
     std::atomic<double> s_hz{ 0.0 };
+    std::atomic<bool> s_decided{ false };
     double s_displayHz = 0.0;
     int32_t s_setting = game::world_step::kSettingOff;
 
@@ -70,6 +71,7 @@ namespace
         // counted against it (refresh multiples, the lock's range).
         video::RefreshFit::SetGuestHz(hz > 0 ? hz : 60.0);
         video::NoteGuestRate();
+        s_decided.store(true, std::memory_order_release);
     }
 }
 
@@ -82,8 +84,9 @@ namespace game::world_step
 
     double Hz()
     {
-        Init();
-        return s_hz.load(std::memory_order_acquire);
+        // 0 until the main thread has decided (Init): the present waits and
+        // the menu may ask before, and only the main thread may ask SDL.
+        return s_decided.load(std::memory_order_acquire) ? s_hz.load(std::memory_order_acquire) : 0.0;
     }
 
     bool Active()
