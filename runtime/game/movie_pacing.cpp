@@ -41,6 +41,12 @@
 // range, which takes in the free-running 16.667 ms under a display the lock
 // rejects, 120 Hz say): the game's own frames, and anything that runs at a
 // vblank a frame, are never touched.
+//
+// At Frame Rate's 120 fps (game/world_step.h: the guest vblank at 120 Hz) a
+// movie frame is 4 vblanks: one that would go out 3 vblanks after the last is
+// held a vblank the same way, with the guard at most 0.9 of a vblank (7.5
+// ms). Unheld, 8-10% of frames showed for 3 or 5 vblanks (3 of 29 in a test
+// log); tests/movie_cadence_sim.py puts it at 0-0.3% held.
 // NFSMW_MOVIE_CADENCE=0 turns it off, NFSMW_MOVIE_CADENCE=<ms> sets the
 // guard (default 10, at most 12). Each movie leaves a [movie] line: its
 // frames by vblanks shown, and those held.
@@ -91,17 +97,35 @@ namespace
         bool lastWasMovie = false;  // the previous swap was a movie frame
         uint32_t lastReleased = 0;  // the release vblank before the previous swap's
         uint32_t steady = 0;        // consecutive movie frames of 2+ vblanks
-        uint64_t frames = 0, spans[5] = {}, held = 0;
+        uint64_t frames = 0, spans[7] = {}, held = 0;
+        uint32_t perFrame = 2;      // vblanks a movie frame: 2, 4 at 120 Hz
     } s_state;
+
+    // The vblanks a 29.97 fps movie frame should show for at this guest
+    // vblank rate (RefreshFit::GuestHz): 2 at 60 Hz, 4 at Frame Rate's 120.
+    // Other rates (NFSMW_WORLD_STEP_HZ, DIAGNOSTIC): 0, nothing held.
+    uint32_t PerFrame()
+    {
+        const double guest = video::RefreshFit::GuestHz();
+        return guest == 60.0 ? 2 : guest == 120.0 ? 4 : 0;
+    }
 
     void EndMovie()
     {
         auto& s = s_state;
-        if (s.frames)
+        if (s.frames && s.perFrame == 2)
             fprintf(stderr, "[movie] %llu frames: %llu on 1 vblank, %llu on 2, %llu on 3, %llu on 4+; %llu held a vblank (%.1f ms guard%s)\n",
                 (unsigned long long)s.frames, (unsigned long long)s.spans[1], (unsigned long long)s.spans[2],
-                (unsigned long long)s.spans[3], (unsigned long long)s.spans[4], (unsigned long long)s.held, s_guardMs,
-                s_guardMs > 0 ? "" : ": off");
+                (unsigned long long)s.spans[3], (unsigned long long)(s.spans[4] + s.spans[5] + s.spans[6]),
+                (unsigned long long)s.held, s_guardMs, s_guardMs > 0 ? "" : ": off");
+        else if (s.frames)
+            fprintf(stderr, "[movie] %llu frames at %.4g Hz: %llu on 1-2 vblanks, %llu on 3, %llu on 4, %llu on 5, %llu on 6+; %llu held a "
+                            "vblank (%.1f ms guard%s)\n",
+                (unsigned long long)s.frames, video::RefreshFit::GuestHz(), (unsigned long long)(s.spans[1] + s.spans[2]),
+                (unsigned long long)s.spans[3],
+                (unsigned long long)s.spans[4], (unsigned long long)s.spans[5], (unsigned long long)s.spans[6],
+                (unsigned long long)s.held, std::min(s_guardMs, 0.9 * 1e3 / video::RefreshFit::GuestHz()),
+                s_guardMs > 0 && s.perFrame ? "" : ": off");
         s.frames = s.held = 0;
         std::fill(std::begin(s.spans), std::end(s.spans), 0);
         s.steady = 0;
@@ -141,26 +165,30 @@ SB_HOOK(sub_825985A0)
     s.renders = renders;
 
     // The previous swap went out at `released`: its vblanks on screen.
+    const uint32_t perFrame = PerFrame();
+    s.perFrame = perFrame;
     if (s.lastWasMovie)
     {
         uint32_t span = released - s.lastReleased;
         s.frames++;
-        s.spans[std::min<uint32_t>(span, 4)]++;
-        s.steady = span >= 2 ? s.steady + 1 : 0;
+        s.spans[std::min<uint32_t>(span, 6)]++;
+        s.steady = span >= perFrame ? s.steady + 1 : 0;
     }
     if (!movie && s.lastWasMovie)
         EndMovie();
     s.lastReleased = released;
     s.lastWasMovie = movie;
-    if (!movie || s_guardMs <= 0 || arg >> 16 != 1 || s.steady < kSteadyFrames)
+    if (!movie || !perFrame || s_guardMs <= 0 || arg >> 16 != 1 || s.steady < kSteadyFrames)
         return;
 
-    // Due one vblank after the last release (no vblank since it, one to
-    // wait): within the guard of that vblank, wait for the one after.
-    if (PPC_LOAD_U32(device + kDeviceVblanks) != released)
+    // Due one vblank short of the frame's (one after the last release at 60
+    // Hz: no vblank since it, one to wait; three at 120): within the guard of
+    // that vblank, wait for the one after.
+    if (PPC_LOAD_U32(device + kDeviceVblanks) != released + (perFrame - 2))
         return;
     double period = video::GuestVblank().PeriodNs();
-    if (period < 1e9 / video::RefreshFit::kMaxHz || period > 1e9 / video::RefreshFit::kMinHz)
+    const double scale = video::RefreshFit::GuestHz() / 60.0;
+    if (period < 1e9 / (video::RefreshFit::kMaxHz * scale) || period > 1e9 / (video::RefreshFit::kMinHz * scale))
         return;
     // Suspended (iOS: the app isn't active), or no vblank since the resume:
     // the time since the last vblank (host clock, like LastResumeNs) spans
@@ -168,7 +196,7 @@ SB_HOOK(sub_825985A0)
     if (guesttime::Suspended() || video::LastGuestVblank() < guesttime::LastResumeNs())
         return;
     double sinceVblank = double(now - video::LastGuestVblank());
-    if (sinceVblank < period - s_guardMs * 1e6)
+    if (sinceVblank < period - std::min(s_guardMs * 1e6, 0.9 * period))
         return;
     // The vblank interrupt may have run since the callback set 1; hold only
     // a countdown still at 1 (0 means it already let this swap go).

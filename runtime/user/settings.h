@@ -44,7 +44,7 @@ namespace settings
         VSync,
         FrameRate,
         SmoothMotion,  // HFR (game/hfr.h): shown where the display can show it (video::HfrOffered)
-        WorldStep,     // Simulation Rate (game/world_step.h): shown on displays over 60 Hz, or while it's on
+        WorldStep,     // Simulation Rate (game/world_step.h): Frame Rate's 120 fps, no row of its own
         PresentScale,  // shown on iOS only
         AntiAliasing,
         Scaling,

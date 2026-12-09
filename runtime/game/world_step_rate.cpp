@@ -26,12 +26,7 @@ namespace
 
     const char* SettingName(int32_t setting)
     {
-        switch (setting)
-        {
-        case game::world_step::kSettingMatchDisplay: return "Match Display";
-        case game::world_step::kSetting120: return "120";
-        default: return "Off";
-        }
+        return setting == game::world_step::kSetting120 ? "120 fps" : "off";
     }
 
     void Decide()
@@ -42,29 +37,30 @@ namespace
         const int envHz = ParseHz(s_env);
         if (s_env && !envHz)
             fprintf(stderr, "[worldstep] NFSMW_WORLD_STEP_HZ=%s ignored (%d-%d)\n", s_env, kMinHz, kMaxHz);
-        double hz = ResolveHz(s_setting, envHz, s_displayHz);
+        double hz = ResolveHz(s_setting, envHz);
         // The step's hooks are placed in the USA image only (config/nfsmw.toml):
         // on a PAL disc the guest vblank alone would run the game fast.
         if (hz > 0 && region::IsPal())
         {
-            fprintf(stderr, "[worldstep] Simulation Rate %s: not on this (PAL) release yet, only on the USA disc: the console's 60\n",
+            fprintf(stderr, "[worldstep] Frame Rate %s: not on this (PAL) release yet, only on the USA disc: 60 fps\n",
                 SettingName(s_setting));
             hz = 0;
         }
         s_hz.store(hz, std::memory_order_release);
         const std::string display = s_displayHz > 0 ? std::format("{:.2f} Hz", s_displayHz) : std::string("an unknown rate");
         if (envHz)
-            fprintf(stderr, "[worldstep] NFSMW_WORLD_STEP_HZ=%d (DIAGNOSTIC; Simulation Rate %s set aside): %s\n", envHz,
+            fprintf(stderr, "[worldstep] NFSMW_WORLD_STEP_HZ=%d (DIAGNOSTIC; Frame Rate's world step %s set aside): %s\n", envHz,
                 SettingName(s_setting), hz > 0 ? std::format("world step 1/{} s, at most {} a frame", hz, StepCap(hz)).c_str()
                                                 : "the console's 1/60 s, [worldstep] lines on");
-        else if (s_setting != kSettingOff && hz > 0)
-            fprintf(stderr, "[worldstep] Simulation Rate %s: %.4g steps a second on a %s display (world step 1/%.4g s, at most %u a "
-                            "frame); the guest vblank at %.4g Hz; Fix Timebug on with it; Smooth Motion and Frame Rate 30 off\n",
-                SettingName(s_setting), hz, display.c_str(), hz, StepCap(hz), hz);
-        else if (s_setting != kSettingOff)
-            fprintf(stderr, "[worldstep] Simulation Rate %s: a %s display gets the console's 60 (Match Display needs %.0f Hz or "
-                            "more); Smooth Motion stays off for this run\n",
-                SettingName(s_setting), display.c_str(), kMinAutoHz);
+        else if (hz > 0)
+        {
+            const int refreshes = RefreshesPer120(s_displayHz);
+            fprintf(stderr, "[worldstep] Frame Rate 120 fps: the world in 1/120 s steps, at most %u a frame; the guest vblank at 120 "
+                            "Hz on a %s display (%s); Fix Timebug on with it; Smooth Motion off\n",
+                StepCap(hz), display.c_str(),
+                refreshes ? std::format("{} refresh{} a frame: even", refreshes, refreshes == 1 ? "" : "es").c_str()
+                          : "no whole number of refreshes a frame: even only with variable refresh");
+        }
         if (hz > 0 && PowerOfTwoHz(hz))
             fprintf(stderr, "[worldstep] warning: %g Hz is a power of two: the game moment camera can freeze the world there\n", hz);
         // The guest vblank's rate: the display's refreshes a vblank is
@@ -109,9 +105,17 @@ namespace game::world_step
     std::string Describe()
     {
         const double hz = Hz();
-        const std::string display = s_displayHz > 0 ? std::format(" (this display: {:.0f} Hz)", s_displayHz) : std::string();
-        if (hz > 0)
-            return std::format("{:.4g} steps and frames a second{}", hz, display);
-        return std::format("60 steps a second, as on the Xbox 360{}", display);
+        if (hz <= 0)
+            return "60 steps a second, as on the Xbox 360";
+        if (hz != 120.0)
+            return std::format("{:.4g} steps and frames a second (NFSMW_WORLD_STEP_HZ)", hz);
+        const int refreshes = RefreshesPer120(s_displayHz);
+        if (refreshes)
+            return std::format("120 steps and frames a second; this {:.0f} Hz display shows each for {} refresh{}", s_displayHz,
+                refreshes, refreshes == 1 ? "" : "es");
+        if (s_displayHz > 0)
+            return std::format("120 steps and frames a second; on this {:.0f} Hz display evenly only with variable refresh "
+                               "(G-SYNC, FreeSync, HDMI VRR)", s_displayHz);
+        return "120 steps and frames a second";
     }
 }

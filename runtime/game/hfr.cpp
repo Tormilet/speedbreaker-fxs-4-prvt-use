@@ -979,7 +979,7 @@ namespace hfr
         if (s_enabled && game::world_step::Requested())
         {
             s_enabled = false;
-            fprintf(stderr, "[hfr] Smooth Motion off for this run: Simulation Rate isn't Off\n");
+            fprintf(stderr, "[hfr] Smooth Motion off for this run: Frame Rate is 120 fps\n");
         }
         if (s_enabled)
             fprintf(stderr, "[hfr] Smooth Motion (NFSMW_HFR): each world step drawn as often as the display shows pictures between two "
