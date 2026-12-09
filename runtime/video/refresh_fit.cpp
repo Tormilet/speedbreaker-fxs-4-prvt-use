@@ -18,7 +18,7 @@ namespace video
     void RefreshFit::SetGuestHz(double hz)
     {
         if (hz >= 30.0 && hz <= 240.0)
-            s_guestHz = hz;
+            s_guestHz.store(hz, std::memory_order_relaxed);
     }
 
     void RefreshFit::SetMultiple(int multiple)
