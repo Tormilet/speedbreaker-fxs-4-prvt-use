@@ -32,6 +32,7 @@
 // that rate, so a 120 Hz display is a multiple of 1 at 120, 2 at 240, and a
 // 144 Hz one a multiple of 2 at 72.
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include <deque>
 #include <vector>
@@ -75,7 +76,7 @@ namespace video
         // launch, before the fit's first completion counts; a fit started
         // before it starts over at its next SetMultiple.
         static void SetGuestHz(double hz);
-        static double GuestHz() { return s_guestHz; }
+        static double GuestHz() { return s_guestHz.load(std::memory_order_relaxed); }
         // A grid check, not a lock's measure: completions indexed at `hz`
         // (the display mode's rate, any: 90, 144), accepted within 2.5% of
         // it, so a valid estimate says the display shows frames on a fixed
@@ -117,8 +118,9 @@ namespace video
         static constexpr int64_t kRecentNs = 3'000'000'000;
         static constexpr int64_t kMaxGap = 8;  // refreshes (times the multiple: 8 vblanks); longer gaps start a segment
         static constexpr double kNominalNs = 1e9 / 60.0;
-        inline static double s_guestHz = 60.0;
-        static double Scale() { return s_guestHz / 60.0; }
+        // Set by the main thread, read by the present waits' thread.
+        inline static std::atomic<double> s_guestHz{ 60.0 };
+        static double Scale() { return GuestHz() / 60.0; }
 
         std::deque<Sample> m_samples;
         uint32_t m_segment = 0;
