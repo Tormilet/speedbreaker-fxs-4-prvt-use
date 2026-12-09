@@ -13,6 +13,7 @@
 // version, its first is "Update to v0.2.5", on every page, which opens the
 // update dialog with it.
 #include <stdafx.h>
+#include <game/world_step_rate.h>
 #include "ui.h"
 #include "controls_legend.h"
 #include "quit_game.h"
@@ -451,6 +452,11 @@ namespace ui
                 return false;
             if (o.id == Id::SmoothMotion)
                 return video::HfrOffered() || settings::GetStoredValue(o.id) != 0.0 || settings::GetBool(o.id);
+            // Simulation Rate: on a display faster than 60 Hz (a 60 Hz one
+            // gets nothing from it), or while it's on, to turn it off.
+            if (o.id == Id::WorldStep)
+                return video::WindowDisplayHz() > 61.5 || settings::GetStoredValue(o.id) != 0.0 || settings::EnvOverride(o.id)
+                    || game::world_step::Active();
             if (o.id == Id::HideEsrbDisclaimer)  // the non-US builds have no such notice
                 return region::Current() == region::Release::Usa;
             return true;
@@ -496,8 +502,10 @@ namespace ui
             float s = Scale();
             const float rowHeight = RowHeight();
             double stored = settings::GetStoredValue(o.id);
-            // Game Mode always runs fullscreen: shown, not changeable.
-            const bool locked = o.id == Id::Fullscreen && video::FullscreenLocked();
+            // Game Mode always runs fullscreen: shown, not changeable. Fix
+            // Timebug is on while Simulation Rate is (game/world_step.h).
+            const bool timebugWithStep = o.id == Id::FixTimebug && game::world_step::Active() && stored == 0.0;
+            const bool locked = (o.id == Id::Fullscreen && video::FullscreenLocked()) || timebugWithStep;
             if (locked)
                 stored = 1.0;
             ImGui::PushID(int(o.id));
@@ -1212,6 +1220,37 @@ namespace ui
                 RestartRow(o, [](double choice) { return choice != 0.0 ? "Quit enabled" : "Original behavior"; });
                 return;
             }
+            // Simulation Rate: what this run does (Match Display's rate for
+            // this display), what it costs, and when a change applies.
+            if (o.id == Id::WorldStep)
+            {
+                const char* env = settings::EnvOverride(o.id);
+                const double choice = env ? settings::GetValue(o.id) : settings::GetStoredValue(o.id);
+                if (settings::RestartPending(o.id))
+                    ImGui::TextDisabled("Chosen: %s. This run: %s.", ValueText(o, choice).c_str(), game::world_step::Describe().c_str());
+                else
+                    ImGui::TextDisabled("Current: %s.", game::world_step::Describe().c_str());
+                RowDescription(o);
+                if (env)
+                    ImGui::TextDisabled("%s sets this for this run: %s. The choice here is saved for later runs.", env,
+                        ValueText(o, settings::GetValue(o.id)).c_str());
+                else if (settings::RestartPending(o.id))
+                {
+                    PushAccentText();
+                    ImGui::TextUnformatted("Takes effect the next time the game starts.");
+                    PopAccentText();
+                }
+                else
+                    ImGui::TextDisabled("Changes take effect the next time the game starts.");
+                return;
+            }
+            if (o.id == Id::FixTimebug && game::world_step::Active() && settings::GetStoredValue(o.id) == 0.0)
+            {
+                ImGui::TextDisabled("Current: Bugfix, with Simulation Rate (saved as Original behavior, for 60 steps a second).");
+                RowDescription(o);
+                ImGui::TextDisabled("Simulation Rate turns it on: its faster steps make the drift come sooner.");
+                return;
+            }
             if (o.id == Id::FixCopSpoilerDamage || o.id == Id::FixTimebug)
             {
                 RestartRow(o, [](double choice) { return choice != 0.0 ? "Bugfix" : "Original behavior"; });
@@ -1259,6 +1298,10 @@ namespace ui
                 ImGui::TextUnformatted("Takes effect the next time the game starts.");
                 PopAccentText();
             }
+            else if (o.id == Id::SmoothMotion && settings::GetBool(o.id) && game::world_step::Requested())
+                ImGui::TextDisabled("Off while Simulation Rate is on: every frame is a step of its own.");
+            else if (o.id == Id::FrameRate && game::world_step::Active())
+                ImGui::TextDisabled("Simulation Rate sets the frame rate: %.4g fps.", game::world_step::Hz());
             else if (o.id == Id::SmoothMotion && settings::GetBool(o.id) && video::FrameRate() == 30)
                 ImGui::TextDisabled("Off while the game runs at 30 fps (Frame Rate).");
             else if (o.id == Id::SmoothMotion && settings::GetBool(o.id) && !video::HfrOffered())

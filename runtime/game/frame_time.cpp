@@ -46,6 +46,7 @@
 #include "frame_time.h"
 #include "whole_vblanks.h"
 #include "world_step.h"
+#include "world_step_rate.h"
 
 #include <kernel/function.h>
 #include <video/presenter.h>
@@ -86,21 +87,21 @@ namespace
     } s_line;  // main thread only
     game::WholeVblanks s_whole;  // main thread only
 
-    // NFSMW_WORLD_STEP_HZ=<30-240> (world_step.h, DIAGNOSTIC): the world's
-    // step, 1/hz s; 0 keeps the console's 1/60. Set at all (60 too), it
-    // prints a [worldstep] line every 10 s of game time.
-    const char* const s_stepEnv = std::getenv("NFSMW_WORLD_STEP_HZ");
-    const int s_stepHz = [] {
-        const int hz = game::world_step::ParseHz(s_stepEnv);
-        if (s_stepEnv && !hz)
-            fprintf(stderr, "[worldstep] NFSMW_WORLD_STEP_HZ=%s ignored (%d-%d)\n", s_stepEnv, game::world_step::kMinHz,
-                game::world_step::kMaxHz);
-        else if (hz && hz != 60)
-            fprintf(stderr, "[worldstep] world step 1/%d s, at most %u a frame (NFSMW_WORLD_STEP_HZ, DIAGNOSTIC)\n", hz,
-                game::world_step::StepCap(hz));
-        return hz == 60 ? 0 : hz;
-    }();
-    const bool s_stepLog = game::world_step::ParseHz(s_stepEnv) != 0;
+    // Simulation Rate (world_step.h, world_step_rate.h): the world's step,
+    // 1/hz s; 0 keeps the console's 1/60. Read on the game's threads, after
+    // the main thread decided it at launch. With the setting on (or
+    // NFSMW_WORLD_STEP_HZ set at all, 60 too) a [worldstep] line every 10 s
+    // of game time.
+    double StepHz()
+    {
+        static const double hz = game::world_step::Hz();
+        return hz;
+    }
+    bool StepLog()
+    {
+        static const bool on = game::world_step::Active() || game::world_step::Diagnostic();
+        return on;
+    }
     game::world_step::Window s_stepWindow;  // main thread only
     game::world_step::SlowMotion s_slowMotion;  // main thread only
     double s_stepLength = 0;  // the stepper's step, as built (WorldStepLength)
@@ -108,9 +109,11 @@ namespace
     // The steps a frame may run: the runner's cap.
     uint32_t StepCap()
     {
-        return s_stepHz ? game::world_step::StepCap(s_stepHz) : 6;
+        return StepHz() > 0 ? game::world_step::StepCap(StepHz()) : 6;
     }
-
+    // The front end's and the memory card screens' ticks (FrontEndTicks,
+    // MemcardTicks): the part of a tick each frame cut off, carried.
+    double s_frontEndCarry = 0, s_memcardCarry = 0;
 
     // Whole vblanks are game time only at the lock's rates: NFSMW_VBLANK_HZ
     // far from 60 keeps game time as measured, in the stepper too.
@@ -125,9 +128,9 @@ namespace
     // rate too (NFSMW_VBLANK_HZ=<hz>: 120 fps, path B's stage 2), one step.
     double NominalVblankMs(double vblankMs)
     {
-        if (s_stepHz > 60)
+        if (StepHz() > 60)
         {
-            const double stepMs = 1000.0 / s_stepHz;
+            const double stepMs = 1000.0 / StepHz();
             if (std::abs(vblankMs - stepMs) <= stepMs * 0.025)  // the lock's 2.5%, as near 60
                 return stepMs;
         }
@@ -155,7 +158,7 @@ namespace game
 
     void WorldStepTaken(double dt)
     {
-        if (!s_stepLog)
+        if (!StepLog())
             return;
         s_stepWindow.Add(dt);
         // Each stretch of slow motion, timed in game time (world_step.h).
@@ -173,7 +176,7 @@ namespace
     // The [worldstep] line, at a frame's start: the last 10 s of game time.
     void LogWorldSteps()
     {
-        if (!s_stepLog)
+        if (!StepLog())
             return;
         const double now = game::FrameClockMs();
         if (s_stepWindowStartMs < 0)
@@ -266,13 +269,13 @@ void WorldSteps(PPCRegister& r30)
 
 // WorldStepLength, before `stfs f13,0x20(r31)` at 0x823A1A98 in the stepper's
 // constructor (sub_823A1A40, from Sim::Init at boot): f13 is the step, 1/60 s.
-// NFSMW_WORLD_STEP_HZ (world_step.h) sets it; the world copies it later.
+// Simulation Rate (world_step.h) sets it; the world copies it later.
 void WorldStepLength(PPCRegister& f13)
 {
-    if (s_stepHz)
-        f13.f64 = double(float(1.0 / s_stepHz));
+    if (StepHz() > 0)
+        f13.f64 = double(float(1.0 / StepHz()));
     s_stepLength = double(float(f13.f64));
-    if (s_stepLog)
+    if (StepLog())
         fprintf(stderr, "[worldstep] stepper built: step %.6f s\n", f13.f64);
 }
 
@@ -282,7 +285,7 @@ void WorldStepLength(PPCRegister& f13)
 // and skips this).
 void WorldStepCap(PPCRegister& r11)
 {
-    if (s_stepHz)
+    if (StepHz() > 0)
         r11.u64 = StepCap();
 }
 
@@ -290,9 +293,31 @@ void WorldStepCap(PPCRegister& r11)
 // (0x823C66C8): a frame that adds no whole 1/60 s to the real-time frame
 // counter [0x828FD86C] (animated textures, shader time, the streamer) adds 1
 // anyway, so above 60 fps it runs fast (2x at 120). With the world step
-// shorter than 1/60 s (NFSMW_WORLD_STEP_HZ over 60: 120 fps) it adds 0, the
-// time kept for the next frame (true: past the li); as FusionFix on the PC.
+// shorter than 1/60 s (Simulation Rate over 60) it adds 0, the time kept for
+// the next frame (true: past the li); as FusionFix on the PC.
 bool RealTimeFramesAtLeastOne()
 {
-    return s_stepHz > 60;
+    return StepHz() > 60;
+}
+
+// FrontEndTicks, before `fctiwz f13,f0` at 0x82284B50 (sub_82284AE0, from the
+// front end's service sub_82285F60 each frame): f0 is the frame's time
+// ([0x82A39660], s) times 1200, the front end's (menus, HUD animations) ticks,
+// cut to whole ones. At 120 Hz that's 10 exactly; at 144 it would be 8 of
+// 8.33, 4% slow. With Simulation Rate on, the cut part is carried to the next
+// frame (world_step.h's CarryTicks; FusionFix's FrontEndTime on the PC).
+void FrontEndTicks(PPCRegister& f0)
+{
+    if (StepHz() > 0)
+        f0.f64 = game::world_step::CarryTicks(f0.f64, s_frontEndCarry);
+}
+
+// MemcardTicks, before `fctiwz f13,f0` at 0x82285F98 in the same service: f0
+// is the frame's time times 1000, the memory card screens' ticks. 16 of 16.67
+// at 60 (as on the console: left so), 8 of 8.33 at 120; carried with
+// Simulation Rate on.
+void MemcardTicks(PPCRegister& f0)
+{
+    if (StepHz() > 0)
+        f0.f64 = game::world_step::CarryTicks(f0.f64, s_memcardCarry);
 }

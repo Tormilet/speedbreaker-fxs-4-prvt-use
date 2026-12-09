@@ -81,11 +81,13 @@ ALLOWED = {
 # USA-only [[midasm_hook]]s, each with its reason: the other regions' builds
 # simply lack them (their runtime functions go uncalled there).
 USA_ONLY_HOOKS = {
-    # Path B of the 120 fps study, stage 1 (game/world_step.h): a diagnostic,
+    # Simulation Rate, path B of the 120 fps study (game/world_step.h):
     # placed by hand in the USA image; no PAL image was at hand to place it.
-    'WorldStepLength': 'DIAGNOSTIC (NFSMW_WORLD_STEP_HZ), USA only',
-    'WorldStepCap': 'DIAGNOSTIC (NFSMW_WORLD_STEP_HZ), USA only',
-    'RealTimeFramesAtLeastOne': 'path B stage 2 (NFSMW_WORLD_STEP_HZ over 60), USA only',
+    'WorldStepLength': 'Simulation Rate, USA only',
+    'WorldStepCap': 'Simulation Rate, USA only',
+    'RealTimeFramesAtLeastOne': 'Simulation Rate over 60, USA only',
+    'FrontEndTicks': 'Simulation Rate (carried front end ticks), USA only',
+    'MemcardTicks': 'Simulation Rate (carried memory card ticks), USA only',
 }
 
 # [main] settings that are the region's own (paths to its disc and output).

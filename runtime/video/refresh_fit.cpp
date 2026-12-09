@@ -8,20 +8,27 @@ namespace video
 {
     int RefreshFit::MultipleOf(double hz)
     {
+        const double scale = Scale();
         for (int m = 1; m <= kMaxMultiple; m++)
-            if (hz >= kMinHz * m && hz <= kMaxHz * m)
+            if (hz >= kMinHz * scale * m && hz <= kMaxHz * scale * m)
                 return m;
         return 0;
+    }
+
+    void RefreshFit::SetGuestHz(double hz)
+    {
+        if (hz >= 30.0 && hz <= 240.0)
+            s_guestHz = hz;
     }
 
     void RefreshFit::SetMultiple(int multiple)
     {
         if (multiple < 1 || multiple > kMaxMultiple)
             multiple = 1;
-        if (multiple == m_multiple && m_rate == double(multiple))
+        if (multiple == m_multiple && m_rate == double(multiple) * Scale())
             return;
         m_multiple = multiple;
-        m_rate = double(multiple);
+        m_rate = double(multiple) * Scale();
         m_lineFits = false;
         m_samples.clear();
         m_estimate = RefreshEstimate{};
@@ -54,7 +61,9 @@ namespace video
             // it: one seen more than half a refresh late (2.1 ms at 240 Hz)
             // is put on the wrong refresh, and set aside, alone; from its own
             // time every completion after it would be too.
-            const bool fromLine = m_rate > 1.0 && m_lineFits;
+            // (A multiple of 1 at Simulation Rate's 120 Hz is still the
+            // plain case: one refresh a vblank.)
+            const bool fromLine = (m_multiple == 0 ? m_rate > 1.0 : m_multiple >= 2) && m_lineFits;
             double period = m_estimate.valid || fromLine ? m_estimate.periodNs : kNominalNs / m_rate;
             int64_t n = fromLine ? std::llround((double(t) - double(m_estimate.gridNs)) / period) : std::llround(double(t - last.t) / period);
             if (n < 1)

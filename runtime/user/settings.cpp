@@ -4,6 +4,7 @@
 #include <user/version_check.h>  // MigrateShadowResolution: last_version against 0.2.4
 #include <game/language.h>  // Settings > Game > Language: the languages
 #include <game/controller_layout.h>  // Controls > Controller: the pad inputs and the actions
+#include <game/world_step.h>  // Display > Simulation Rate: its values
 #include <ui/quit_game.h>  // Main Menu Quit: kOffered
 
 #include <algorithm>
@@ -85,6 +86,13 @@ namespace settings
             { kFrameRateAuto, "auto", "Auto" },
             { 60, "60", "60 fps" },
             { 30, "30", "30 fps" },
+        };
+
+        // Simulation Rate (game/world_step.h): the world's steps a second.
+        constexpr EnumEntry kWorldStepEntries[] = {
+            { game::world_step::kSettingOff, "off", "Off" },
+            { game::world_step::kSettingMatchDisplay, "auto", "Match Display" },
+            { game::world_step::kSetting120, "120", "120" },
         };
 
         // Screen Resolution (iOS): the drawables at this percentage of the
@@ -354,6 +362,14 @@ namespace settings
               .table = "video", .key = "smooth_motion", .label = "Smooth Motion",
               .description = kSmoothMotionDescription,
               .env = "NFSMW_HFR", .defaultValue = 0 },
+            // Simulation Rate (game/world_step.h): at launch, the step being
+            // stored once, when the game builds its stepper.
+            { .id = Id::WorldStep, .category = Category::Display, .type = Type::Enum, .apply = Apply::Restart,
+              .table = "video", .key = "world_step", .label = "Simulation Rate",
+              .description = "Runs the world in 1/120 s steps (or the display's rate) instead of the Xbox 360's 1/60, one frame each: "
+                             "smoother, but car physics differ slightly, so not for speedruns or comparing times. Needs a fast CPU; "
+                             "Fix Timebug is on with it.",
+              .env = "NFSMW_WORLD_STEP", .defaultValue = 0, .entries = kWorldStepEntries },
             { .id = Id::PresentScale, .category = Category::Display, .type = Type::Enum, .apply = Apply::Live, .hidden = kPresentScaleHidden,
               .table = "video", .key = "present_scale", .label = "Screen Resolution",
               .description = "75%: the picture and these menus at 3/4 of the screen's resolution each way, scaled up by iOS: a little softer, a little less GPU work.",
