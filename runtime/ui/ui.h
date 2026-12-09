@@ -30,6 +30,8 @@
 #include <SDL3/SDL_video.h>
 #include <vulkan/vulkan.h>
 
+struct ImTextureData;
+
 namespace ui
 {
     struct VulkanTarget
@@ -153,6 +155,15 @@ namespace ui
     // or waiting its turn; drawn on top of everything, each frame.
     bool AchievementToastActive();
     void DrawAchievementToast();
+    // An achievement's icon from the SPA, as an ImGui texture made on first
+    // use (nullptr: none); main thread, inside a frame.
+    ImTextureData* AchievementIcon(uint32_t imageId);
+    // Settings > Achievements > Show Achievements (achievements_panel.cpp):
+    // drawn, opened and forgotten as the update dialog is.
+    void OpenAchievementsPanel();
+    bool DrawAchievementsPanel();
+    bool AchievementsPanelOpen();
+    void ForgetAchievementsPanel();
 
     // Settings > Advanced > Check for Updates (update_dialog.cpp, the check
     // itself is update/updater.h): the row's value and help lines, and its
