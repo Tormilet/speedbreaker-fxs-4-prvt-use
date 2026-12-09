@@ -13,6 +13,7 @@
 // version, its first is "Update to v0.2.5", on every page, which opens the
 // update dialog with it.
 #include <stdafx.h>
+#include <game/world_step.h>
 #include <game/world_step_rate.h>
 #include "ui.h"
 #include "controls_legend.h"
