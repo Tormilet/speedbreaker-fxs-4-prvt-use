@@ -471,6 +471,34 @@ int main()
             printf("   rms %.2f ms at a %.0f Hz guest on %.3f Hz: %s\n", e.rmsNs / 1e6, guest, hz, e.valid ? "accepted" : "not accepted");
             CHECK(e.valid == (guest == 120.0), "0.6 ms rms at a %.0f Hz guest: %s", guest, e.valid ? "accepted" : "not accepted");
         }
+        // Held: accepted at 0.6 ms, the scatter grows to about 0.85 ms (over
+        // 0.75, under the held 1 ms): still accepted; a new fit at 0.85 ms
+        // isn't; at 1.5 ms the held one goes too.
+        {
+            RefreshFit::SetGuestHz(120);
+            Display d{ 120.007 };
+            RefreshFit held, fresh;
+            held.SetMultiple(1);
+            fresh.SetMultiple(1);
+            int64_t k = 0;
+            for (; k < int64_t(120.007 * 25); k++)
+                held.Add(int64_t(d.Refresh(k) + kWake + gauss(600'000)));
+            const bool first = held.Estimate().valid;
+            for (int64_t j = 0; j < int64_t(120.007 * 25); j++, k++)
+            {
+                const int64_t t = int64_t(d.Refresh(k) + kWake + gauss(850'000));
+                held.Add(t);
+                fresh.Add(t);
+            }
+            const bool kept = held.Estimate().valid, freshValid = fresh.Estimate().valid;
+            const double keptRms = held.Estimate().rmsNs;
+            for (int64_t j = 0; j < int64_t(120.007 * 25); j++, k++)
+                held.Add(int64_t(d.Refresh(k) + kWake + gauss(1'500'000)));
+            printf("   held at 120: 0.6 ms %s, then %.2f ms %s (a new fit: %s), then %.2f ms %s\n", first ? "accepted" : "not accepted",
+                keptRms / 1e6, kept ? "kept" : "dropped", freshValid ? "accepted" : "not accepted", held.Estimate().rmsNs / 1e6,
+                held.Estimate().valid ? "kept" : "dropped");
+            CHECK(first && kept && !freshValid && !held.Estimate().valid, "the held limit at a 120 Hz guest");
+        }
         // No whole number of refreshes a vblank: never accepted, so the lock free-runs (variable refresh shows it evenly).
         RefreshFit::SetGuestHz(120);
         for (double hz : { 143.9, 165.0, 60.0, 100.0 })

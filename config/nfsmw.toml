@@ -283,6 +283,34 @@ name = "RealTimeFramesAtLeastOne"
 address = 0x823C6724
 jump_address_on_true = 0x823C6728
 
+# The frames it adds, at least 1 each, as the console counts them; the
+# particles' per-frame gate keys on that count with Simulation Rate over 60
+# (frame_time.cpp: else every other frame at 120 drew no particles).
+[[midasm_hook]]
+name = "RealTimeFramesShadow"
+address = 0x823C673C
+registers = ["r8"]
+
+[[midasm_hook]]
+name = "ParticleGateFrameR9"
+address = 0x8243B0C8
+registers = ["r9"]
+
+[[midasm_hook]]
+name = "ParticleGateFrameR10"
+address = 0x8243B110
+registers = ["r10"]
+
+[[midasm_hook]]
+name = "ParticleGateFrameR10"
+address = 0x82447460
+registers = ["r10"]
+
+[[midasm_hook]]
+name = "ParticleGateFrameR10"
+address = 0x8222B0B4
+registers = ["r10"]
+
 # ... and the step runner's cap (sub_823A20C0), after `li r11,6`.
 [[midasm_hook]]
 name = "WorldStepCap"

@@ -77,8 +77,11 @@ namespace video
         while (m_samples.size() > kKeepSamples && m_samples.front().t < t - kWindowNs)
             m_samples.pop_front();
 
+        // An accepted display keeps a looser limit (MaxRmsNs: at a guest rate
+        // other than 60 Hz), so a fit at the edge doesn't drop the lock.
+        const bool held = m_estimate.valid;
         Line line = Fit(0);
-        if (!Acceptable(line, false))
+        if (!Acceptable(line, false, held))
         {
             // A new rate: the last few seconds agree with each other but not
             // with the rest. Keep only them.
@@ -95,8 +98,8 @@ namespace video
                 }
             }
         }
-        m_estimate.valid = Acceptable(line, true);
-        m_lineFits = Acceptable(line, false);
+        m_estimate.valid = Acceptable(line, true, held);
+        m_lineFits = Acceptable(line, false, held);
         m_estimate.multiple = m_multiple;
         m_estimate.samples = uint32_t(m_samples.size());
         m_estimate.rejected = line.rejected;
@@ -109,9 +112,9 @@ namespace video
         }
     }
 
-    bool RefreshFit::Acceptable(const Line& line, bool needSpan) const
+    bool RefreshFit::Acceptable(const Line& line, bool needSpan, bool held) const
     {
-        if (!line.ok || line.rmsNs > MaxRmsNs() || line.rejected > kMaxRejected * double(line.used + line.rejected))
+        if (!line.ok || line.rmsNs > MaxRmsNs(held) || line.rejected > kMaxRejected * double(line.used + line.rejected))
             return false;
         double hz = 1e9 / line.periodNs;
         return hz >= kMinHz * m_rate && hz <= kMaxHz * m_rate && (!needSpan || line.spanNs >= kMinSpanNs);

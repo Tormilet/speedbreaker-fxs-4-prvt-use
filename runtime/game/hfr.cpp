@@ -46,6 +46,7 @@
 #include "hfr_blend.h"
 #include "hfr_grid.h"
 #include "frame_time.h"
+#include "traffic_diag.h"
 
 #include <kernel/function.h>
 #include <kernel/write_watch.h>
@@ -1436,14 +1437,21 @@ SB_HOOK(sub_823AFC68)
 extern "C" PPC_FUNC(__imp__sub_824E9C38);
 SB_HOOK(sub_824E9C38)
 {
-    if (!s_enabled)
-        return SB_ORIGINAL(sub_824E9C38)(ctx, base);
     const uint32_t object = ctx.r3.u32;
+    if (!s_enabled)
+    {
+        SB_ORIGINAL(sub_824E9C38)(ctx, base);
+        if (game::traffic_diag::Enabled())
+            game::traffic_diag::Note(base, object);
+        return;
+    }
     Car& car = s_cars[object];
     Load(base, object + kCarMatrix, car.before);
     SB_ORIGINAL(sub_824E9C38)(ctx, base);
     Load(base, object + kCarMatrix, car.after);
     car.step = Step(base);
+    if (game::traffic_diag::Enabled())
+        game::traffic_diag::Note(base, object);
 }
 
 // A view setup: records the camera each view of the real picture used.

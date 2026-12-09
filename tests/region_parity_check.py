@@ -86,6 +86,9 @@ USA_ONLY_HOOKS = {
     'WorldStepLength': 'Simulation Rate, USA only',
     'WorldStepCap': 'Simulation Rate, USA only',
     'RealTimeFramesAtLeastOne': 'Simulation Rate over 60, USA only',
+    'RealTimeFramesShadow': 'Simulation Rate over 60 (the particles\' frame count), USA only',
+    'ParticleGateFrameR9': 'Simulation Rate over 60 (the particles\' per-frame gate), USA only',
+    'ParticleGateFrameR10': 'Simulation Rate over 60 (the particles\' per-frame gate), USA only',
     'FrontEndTicks': 'Simulation Rate (carried front end ticks), USA only',
     'MemcardTicks': 'Simulation Rate (carried memory card ticks), USA only',
 }
