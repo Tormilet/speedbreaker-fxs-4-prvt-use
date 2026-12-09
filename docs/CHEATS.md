@@ -4,6 +4,8 @@ Five rows on their own page, between Fixes and Mods, saved in `settings.toml`'s 
 table. Each starts off; with every row off nothing in `runtime/game/cheats.cpp` touches the game.
 Every row takes effect at once.
 
+How these were found, what else the game holds and what could come next: [CHEATS_RESEARCH.md](CHEATS_RESEARCH.md).
+
 | Row | `[cheats]` key | Variable | What it does |
 |---|---|---|---|
 | Infinite Nitrous | `infinite_nitrous` | `NFSMW_CHEAT_NITROUS` | Keeps your nitrous bar full, the drag race's too; opponents and cops spend theirs as usual. |
