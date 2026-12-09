@@ -731,6 +731,19 @@ namespace settings
               .table = "game", .key = "black_edition", .label = "Black Edition",
               .description = "The Black Edition's extra content, which the original disc already holds: ten more bonus cars, a circuit and two sprints in Quick Race, and the Black Edition Challenge in the Challenge Series. A save made with it on still loads with it off; that content is hidden again.",
               .env = "NFSMW_BLACK_EDITION", .defaultValue = 0 },
+            // Achievements (game/achievements.h)
+            { .id = Id::AchievementNotifications, .category = Category::Achievements, .type = Type::Bool, .apply = Apply::Live,
+              .table = "achievements", .key = "notifications", .label = "Notifications",
+              .description = "Show each achievement as it unlocks, at the bottom of the screen. Off: they still unlock, quietly.",
+              .env = "NFSMW_ACHIEVEMENT_NOTIFICATIONS", .defaultValue = 1 },
+            { .id = Id::AchievementSound, .category = Category::Achievements, .type = Type::Bool, .apply = Apply::Live,
+              .table = "achievements", .key = "sound", .label = "Notification Sound",
+              .description = "A soft chime with each notification, at the Master Volume (none while muted).",
+              .env = "NFSMW_ACHIEVEMENT_SOUND", .defaultValue = 1 },
+            { .id = Id::AchievementSync, .category = Category::Achievements, .type = Type::Bool, .apply = Apply::Live,
+              .table = "achievements", .key = "sync_from_career", .label = "Sync from Career",
+              .description = "A career loaded with Blacklist rivals already beaten unlocks their achievements. Razor's needs the final race itself.",
+              .env = "NFSMW_ACHIEVEMENT_SYNC", .defaultValue = 1 },
         };
         static_assert(std::size(kOptions) == kCount, "one row per settings::Id");
 
@@ -1539,6 +1552,7 @@ namespace settings
         case Category::Controls: return "Controls";
         case Category::Wheel: return "Wheel";
         case Category::Game: return "Game";
+        case Category::Achievements: return "Achievements";
         case Category::Fixes: return "Fixes";
         case Category::Mods: return "Mods";
         case Category::Advanced: return "Advanced";
