@@ -1242,6 +1242,7 @@ namespace ui
         UpdateCapture();
         ForgetUpdateDialog();
         ForgetDownloadDialog();
+        ForgetAchievementsPanel();
         ForgetQuitPrompt();
         report::NoteMenuClosed();
         XamNotifySystemUi(false);
