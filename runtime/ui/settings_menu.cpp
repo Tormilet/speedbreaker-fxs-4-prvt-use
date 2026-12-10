@@ -1213,7 +1213,7 @@ namespace ui
                 if (!hid::PlayerOneGamepad())
                     ImGui::TextDisabled("No controller is connected.");
                 else if (!settings::GetBool(Id::Vibration))
-                    ImGui::TextDisabled("Vibration (above) is off: turn it on to try it.");
+                    ImGui::TextDisabled("Vibration is off: turn it on to try it.");
                 else
                     ImGui::TextDisabled("A rumbles the controller as a hard knock in a race would, at %d%% (Vibration Strength).",
                         int(settings::GetValue(Id::VibrationStrength)));
@@ -1466,7 +1466,7 @@ namespace ui
             // Dimmed while Vibration is off: why.
             if (Inactive(o.id))
             {
-                ImGui::TextDisabled("Vibration (Input) is off: turn it on to set this.");
+                ImGui::TextDisabled("Vibration is off: turn it on to set this.");
                 return;
             }
             // 7.1 Speakers: what it does, then (below) what this output is.
