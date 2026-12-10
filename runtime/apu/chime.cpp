@@ -13,9 +13,9 @@
 
 namespace apu
 {
-    void PlayAchievementChime()
+    void PlayAchievementChime(Chime which)
     {
-        static std::vector<float> s_samples;
+        static chime::Sounds s_sounds;
         static SDL_AudioStream* s_stream = nullptr;
         static bool s_failed = false;
         if (s_failed)
@@ -35,11 +35,12 @@ namespace apu
                 s_failed = true;
                 return;
             }
-            s_samples = chime::Synthesize();
+            s_sounds = chime::Synthesize();
             SDL_ResumeAudioStreamDevice(s_stream);
         }
         SDL_SetAudioStreamGain(s_stream, volume * volume);
-        SDL_ClearAudioStream(s_stream);  // a second chime starts over rather than queueing behind
-        SDL_PutAudioStreamData(s_stream, s_samples.data(), int(s_samples.size() * sizeof(float)));
+        const std::vector<float>& samples = which == Chime::Open ? s_sounds.open : s_sounds.close;
+        SDL_ClearAudioStream(s_stream);  // a sound starts over rather than queueing behind
+        SDL_PutAudioStreamData(s_stream, samples.data(), int(samples.size() * sizeof(float)));
     }
 }

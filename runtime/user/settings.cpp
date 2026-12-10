@@ -720,7 +720,7 @@ namespace settings
               .env = "NFSMW_ACHIEVEMENT_NOTIFICATIONS", .defaultValue = 1 },
             { .id = Id::AchievementSound, .category = Category::Achievements, .type = Type::Bool, .apply = Apply::Live,
               .table = "achievements", .key = "sound", .label = "Notification Sound",
-              .description = "A soft chime with each notification, at the Master Volume (none while muted).",
+              .description = "A soft water drop as each notification opens, a smaller one as it closes, at the Master Volume (none while muted).",
               .env = "NFSMW_ACHIEVEMENT_SOUND", .defaultValue = 1 },
             { .id = Id::AchievementSync, .category = Category::Achievements, .type = Type::Bool, .apply = Apply::Live,
               .table = "achievements", .key = "sync_from_career", .label = "Sync from Career",

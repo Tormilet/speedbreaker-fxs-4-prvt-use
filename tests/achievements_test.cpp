@@ -155,15 +155,32 @@ namespace
 
     void TestChime()
     {
-        const std::vector<float> v = apu::chime::Synthesize();
-        CHECK(v.size() == size_t(apu::chime::kSeconds * apu::chime::kRate) * 2);
-        float peak = 0.0f;
-        for (float x : v)
-            peak = std::max(peak, std::abs(x));
-        CHECK(peak > 0.25f && peak <= apu::chime::kPeak + 1e-4f);
-        CHECK(std::abs(v[v.size() - 1]) < 1e-3f && std::abs(v[v.size() - 2]) < 1e-3f);  // faded out, no click
-        CHECK(std::abs(v[0]) < 1e-3f);  // the breath starts from silence
-        CHECK(apu::chime::Synthesize() == v);  // the same every time
+        using namespace apu::chime;
+        const Sounds s = Synthesize();
+        CHECK(s.open.size() == size_t(kOpenSeconds * kRate) * 2);
+        CHECK(s.close.size() == size_t(kCloseSeconds * kRate) * 2);
+        auto peak = [](const std::vector<float>& v) {
+            float p = 0.0f;
+            for (float x : v)
+                p = std::max(p, std::abs(x));
+            return p;
+        };
+        CHECK(peak(s.open) > 0.25f && peak(s.open) <= kPeak + 1e-4f);
+        CHECK(peak(s.close) > 0.03f && peak(s.close) < peak(s.open) * 0.6f);  // the close is quieter
+        for (const auto* v : { &s.open, &s.close })
+        {
+            CHECK(std::abs(v->back()) < 1e-3f && std::abs((*v)[v->size() - 2]) < 1e-3f);  // faded out, no click
+            CHECK(std::abs(v->front()) < 1e-3f);  // starts from silence
+        }
+        // The close's drop: its loudest moment near kCloseDropAt, not before.
+        size_t loudest = 0;
+        for (size_t i = 0; i < s.close.size(); i += 2)
+            if (std::abs(s.close[i]) > std::abs(s.close[loudest]))
+                loudest = i;
+        const double at = double(loudest / 2) / kRate;
+        CHECK(at > kCloseDropAt - 0.01 && at < kCloseDropAt + 0.2);
+        const Sounds again = Synthesize();
+        CHECK(again.open == s.open && again.close == s.close);  // the same every time
     }
 
     void TestRealFile()
