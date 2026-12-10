@@ -44,6 +44,14 @@ namespace report
         constexpr int kMaxFrames = 48;
         constexpr size_t kStackCopy = 48 * 1024;
 
+        struct PairHash
+        {
+            size_t operator()(unsigned __int128 k) const
+            {
+                return size_t(uint64_t(k >> 64) * 0x9E3779B97F4A7C15ull ^ uint64_t(k));
+            }
+        };
+
         struct Counts
         {
             uint32_t self = 0, total = 0;
@@ -56,6 +64,8 @@ namespace report
             HANDLE handle = nullptr;
             uintptr_t stackHigh = 0;
             std::unordered_map<uintptr_t, Counts> functions;
+            // Calls seen on the stacks: callee's start << 64 | caller's (a pair per sample once).
+            std::unordered_map<unsigned __int128, uint32_t, PairHash> calls;
             uint32_t samples = 0, missed = 0;
         };
 
@@ -154,7 +164,36 @@ namespace report
                 fprintf(stderr, "[profile]   %5.1f%%  (self %4.1f%%)  %s\n", pct(rows[i].c.total), pct(rows[i].c.self),
                     rows[i].name.c_str());
             }
+            // Who calls the busiest functions (total over 3%): their callers,
+            // the share of all samples each call accounts for.
+            std::unordered_map<uintptr_t, std::vector<std::pair<uint32_t, uintptr_t>>> callers;
+            for (const auto& [key, n] : t.calls)
+                callers[uintptr_t(key >> 64)].push_back({ n, uintptr_t(key) });
+            fprintf(stderr, "[profile] %s, callers (of the functions over 3%% in total):\n", t.name.c_str());
+            int shown = 0;
+            for (size_t i = 0; i < rows.size() && shown < 25; i++)
+            {
+                if (pct(rows[i].c.total) < 3.0)
+                    break;
+                auto it = callers.find(rows[i].start);
+                if (it == callers.end())
+                    continue;
+                auto& list = it->second;
+                std::sort(list.begin(), list.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+                std::string line;
+                for (size_t k = 0; k < list.size() && k < 4; k++)
+                {
+                    if (pct(list[k].first) < 0.3)
+                        break;
+                    line += std::format("{}{:.1f}% {}", k ? "; " : "", pct(list[k].first), NameOf(list[k].second));
+                }
+                if (line.empty())
+                    continue;
+                shown++;
+                fprintf(stderr, "[profile]   %s <- %s\n", rows[i].name.c_str(), line.c_str());
+            }
             t.functions.clear();
+            t.calls.clear();
             t.samples = t.missed = 0;
         }
 
@@ -225,7 +264,9 @@ namespace report
                         continue;
                     }
                     t.samples++;
-                    int distinct = 0;
+                    int distinct = 0, pairs = 0;
+                    unsigned __int128 seenPairs[kMaxFrames];
+                    uintptr_t previous = 0;
                     for (int i = 0; i < n; i++)
                     {
                         // A return address points past its call: look it up a byte back.
@@ -239,6 +280,16 @@ namespace report
                             seen[distinct++] = start;
                             c.total++;
                         }
+                        if (i > 0 && previous != start)
+                        {
+                            const unsigned __int128 key = (unsigned __int128)previous << 64 | start;
+                            if (std::find(seenPairs, seenPairs + pairs, key) == seenPairs + pairs)
+                            {
+                                seenPairs[pairs++] = key;
+                                t.calls[key]++;
+                            }
+                        }
+                        previous = start;
                     }
                 }
                 const double seconds = std::chrono::duration<double>(now - windowStart).count();

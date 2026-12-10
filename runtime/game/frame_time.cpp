@@ -49,6 +49,9 @@
 #include "world_step_rate.h"
 
 #include <kernel/function.h>
+
+#include <chrono>
+#include <cstdlib>
 #include <video/presenter.h>
 #include <video/vblank_lock.h>
 
@@ -353,12 +356,45 @@ namespace
     double s_skyCarry = 0.0;                          // the render thread's
 }
 
+namespace
+{
+    // NFSMW_SKY_LOG=1 (DIAGNOSTIC): how far the dome turns a second, at 60
+    // and at 120, every 10 s.
+    void NoteSkyTurn(uint32_t units, double frameTime)
+    {
+        static const bool on = [] {
+            const char* v = std::getenv("NFSMW_SKY_LOG");
+            return v && *v && *v != '0';
+        }();
+        if (!on)
+            return;
+        static uint64_t calls = 0, total = 0;
+        static double time = 0;
+        static auto start = std::chrono::steady_clock::now();
+        calls++;
+        total += units;
+        time += frameTime;
+        const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        if (secs >= 10.0)
+        {
+            fprintf(stderr,
+                "[sky] %.1f s: the dome turned %llu units in %llu calls (%.1f units a second of real time, %.2f a call; the console: 300 a second a layer)\n",
+                secs, (unsigned long long)total, (unsigned long long)calls, total / secs, calls ? double(total) / calls : 0.0);
+            calls = total = 0;
+            time = 0;
+            start = std::chrono::steady_clock::now();
+        }
+    }
+}
+
 void SkyTurnStep(PPCRegister& r7, PPCRegister& f9)
 {
-    if (StepHz() <= 60 || !(f9.f64 > 0.0) || f9.f64 > 0.25)
-        return;
-    const double units = game::world_step::CarryTicks(kSkyUnitsPerConsoleFrame * f9.f64 * 60.0, s_skyCarry);
-    r7.u64 = uint16_t(-int32_t(units));
+    if (StepHz() > 60 && f9.f64 > 0.0 && f9.f64 <= 0.25)
+    {
+        const double units = game::world_step::CarryTicks(kSkyUnitsPerConsoleFrame * f9.f64 * 60.0, s_skyCarry);
+        r7.u64 = uint16_t(-int32_t(units));
+    }
+    NoteSkyTurn(uint16_t(-int32_t(r7.u32)), f9.f64);
 }
 
 // FrontEndTicks, before `fctiwz f13,f0` at 0x82284B50 (sub_82284AE0, from the
