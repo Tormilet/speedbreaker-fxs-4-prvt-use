@@ -337,6 +337,30 @@ void ParticleGateFrameR10(PPCRegister& r10)
         r10.u64 = s_shadowFrames.load(std::memory_order_relaxed);
 }
 
+// The sky dome's turn (the overcast and reflected cloud layers; sub_824465B0,
+// the Xbox 360's StuffSkyLayer): each call turns a 16-bit angle at 0x82C5E714
+// by the frame's time (0x82A2CD28) times 300, cut to a whole unit
+// (`fctidz`): 5 units a 1/60 s frame, 300 a second. At 1/120 s it was 2.5,
+// cut to 2: the clouds turned 240 a second, a fifth slower (2026-12-10: the
+// player saw the clouds slower at 120). SkyTurnStep, before `subf r4,r7,r10`
+// at 0x82446758 (r7 the units, as -n in 16 bits; f9 the frame's time): with
+// Simulation Rate over 60, the console's 5 a 1/60 s, the fraction carried to
+// the next call. The decomp's SkyRender.cpp (dbalatoni13/nfsmw, GameCube):
+// `matAng += (unsigned short)(time * MoveCloudsStep)`, MoveCloudsStep 300.
+namespace
+{
+    constexpr double kSkyUnitsPerConsoleFrame = 5.0;  // trunc(300 / 60)
+    double s_skyCarry = 0.0;                          // the render thread's
+}
+
+void SkyTurnStep(PPCRegister& r7, PPCRegister& f9)
+{
+    if (StepHz() <= 60 || !(f9.f64 > 0.0) || f9.f64 > 0.25)
+        return;
+    const double units = game::world_step::CarryTicks(kSkyUnitsPerConsoleFrame * f9.f64 * 60.0, s_skyCarry);
+    r7.u64 = uint16_t(-int32_t(units));
+}
+
 // FrontEndTicks, before `fctiwz f13,f0` at 0x82284B50 (sub_82284AE0, from the
 // front end's service sub_82285F60 each frame): f0 is the frame's time
 // ([0x82A39660], s) times 1200, the front end's (menus, HUD animations) ticks,
