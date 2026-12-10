@@ -311,6 +311,20 @@ name = "ParticleGateFrameR10"
 address = 0x8222B0B4
 registers = ["r10"]
 
+# The sky dome's turn a call, cut to whole units: with Simulation Rate over 60,
+# the console's speed with the fraction carried (frame_time.cpp).
+[[midasm_hook]]
+name = "SkyTurnStep"
+address = 0x82446758
+registers = ["r7", "f9"]
+
+# AIPursuit::OnTask (sub_82117950) after its cool-down sums, for
+# NFSMW_PURSUIT_LOG (game/pursuit_diag.cpp); reads only.
+[[midasm_hook]]
+name = "PursuitCooldownLog"
+address = 0x82118E18
+registers = ["r31", "f25"]
+
 # ... and the step runner's cap (sub_823A20C0), after `li r11,6`.
 [[midasm_hook]]
 name = "WorldStepCap"

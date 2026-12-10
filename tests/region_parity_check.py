@@ -89,6 +89,8 @@ USA_ONLY_HOOKS = {
     'RealTimeFramesShadow': 'Simulation Rate over 60 (the particles\' frame count), USA only',
     'ParticleGateFrameR9': 'Simulation Rate over 60 (the particles\' per-frame gate), USA only',
     'ParticleGateFrameR10': 'Simulation Rate over 60 (the particles\' per-frame gate), USA only',
+    'SkyTurnStep': 'Simulation Rate over 60 (the sky dome\'s turn), USA only',
+    'PursuitCooldownLog': 'NFSMW_PURSUIT_LOG (DIAGNOSTIC), USA only',
     'FrontEndTicks': 'Simulation Rate (carried front end ticks), USA only',
     'MemcardTicks': 'Simulation Rate (carried memory card ticks), USA only',
 }
