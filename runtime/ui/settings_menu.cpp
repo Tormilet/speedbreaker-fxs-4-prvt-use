@@ -1305,6 +1305,11 @@ namespace ui
                 ImGui::TextUnformatted("Takes effect the next time the game starts.");
                 PopAccentText();
             }
+            // Low shares: what a controller's motors may not do (the
+            // description says it in settings.toml; the menu shows it here,
+            // where it matters).
+            else if (o.id == Id::VibrationStrength && settings::GetStoredValue(o.id) <= 30)
+                ImGui::TextDisabled("At 30%% and below, some controllers' motors don't start for the lightest effects.");
             else if (o.id == Id::SmoothMotion && settings::GetBool(o.id) && video::FrameRate() == 30)
                 ImGui::TextDisabled("Off while the game runs at 30 fps (Frame Rate).");
             else if (o.id == Id::SmoothMotion && settings::GetBool(o.id) && !video::HfrOffered())
