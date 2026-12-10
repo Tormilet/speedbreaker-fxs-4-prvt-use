@@ -48,8 +48,6 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_timer.h>
 
-#include <ctime>  // the Achievements page: when one unlocked
-
 namespace ui
 {
     namespace
@@ -85,11 +83,11 @@ namespace ui
         uint32_t s_padTaken = 0;          // the input a wait took, owned from ImGui until it's let go
         bool s_padWaitedThisFrame = false;
         bool s_describedPadReset = false;
-        // Settings > Achievements: Reset's row, or an achievement's (its id;
-        // 0: none) under the cursor; Reset asks twice (A again before this,
+        // Settings > Achievements: Show Achievements' or Reset's row under
+        // the cursor; Reset asks twice (A again before this,
         // SDL ticks in ms).
         bool s_describedAchReset = false;
-        uint32_t s_describedAch = 0;
+        bool s_describedAchShow = false;
         uint64_t s_achResetArmedUntil = 0;
 
         void EndWait()
@@ -1040,18 +1038,20 @@ namespace ui
                 OpenUpdateDialog();
         }
 
-        // Settings > Achievements, under its options: Reset Achievements (A
-        // twice within four seconds), then one row per achievement, its
-        // gamerscore in the accent once unlocked, "Locked" dimmed before.
-        // The rows take the cursor only so a controller scrolls the list;
-        // the help line says what each is for and when it unlocked.
+        // Settings > Achievements, under its options: Show Achievements
+        // (the list, on a panel of its own: achievements_panel.cpp), then
+        // Reset Achievements (A twice within four seconds).
         constexpr uint64_t kResetArmMs = 4000;
 
         void AchievementRows(float valueWidth)
         {
+            const int count = int(achievements::Data().achievements.size()), unlocked = achievements::UnlockedCount();
+            const std::string shown = std::to_string(unlocked) + " / " + std::to_string(count);
+            if (ActionRow("achievements-show", "Show Achievements", shown.c_str(), valueWidth, s_describedAchShow))
+                OpenAchievementsPanel();
+
             const uint64_t now = SDL_GetTicks();
             const bool armed = now < s_achResetArmedUntil;
-            const int unlocked = achievements::UnlockedCount();
             const char* value = unlocked == 0 ? "None yet" : armed ? "Press again" : "Reset";
             if (ActionRow("achievements-reset", "Reset Achievements", value, valueWidth, s_describedAchReset) && unlocked > 0)
             {
@@ -1063,36 +1063,6 @@ namespace ui
                 }
                 else
                     s_achResetArmedUntil = now + kResetArmMs;
-            }
-
-            const float rowHeight = RowHeight();
-            for (const achievements::Achievement& a : achievements::Data().achievements)
-            {
-                const bool got = achievements::IsUnlocked(a.id);
-                ImGui::PushID(int(a.id));
-                ImGui::TableNextRow(ImGuiTableRowFlags_None, rowHeight);
-                ImGui::TableNextColumn();
-                ImGui::SetCursorPosX(ImGui::GetCursorPosX() + LabelInset());
-                const ImVec2 labelPos = ImGui::GetCursorScreenPos();
-                ImGui::Selectable("##achievement", false, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap,
-                    ImVec2(0, rowHeight));
-                const bool focused = ImGui::IsItemFocused();
-                if (focused || (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenOverlappedByItem) && s_described == Id::Count))
-                    s_describedAch = a.id;
-                const float mid = (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f;
-                ImDrawList* draw = ImGui::GetWindowDrawList();
-                draw->AddText(ImVec2(labelPos.x, CentredTextTop(mid)), ImGui::GetColorU32(got ? ImGuiCol_Text : ImGuiCol_TextDisabled),
-                    a.name.c_str());
-                ImGui::TableNextColumn();
-                const float arrow = ImGui::GetFrameHeight();
-                ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (rowHeight - arrow) * 0.5f);
-                const ImVec2 min = ImGui::GetCursorScreenPos();
-                ImGui::Dummy(ImVec2(valueWidth + arrow * 2, arrow));
-                const std::string score = got ? std::to_string(a.gamerscore) + "G" : std::string("Locked");
-                const ImVec2 size = ImGui::CalcTextSize(score.c_str());
-                draw->AddText(ImVec2(min.x + arrow + (valueWidth - size.x) * 0.5f, CentredTextTop(mid)),
-                    got ? ImGui::GetColorU32(ImGuiCol_PlotLines) : ImGui::GetColorU32(ImGuiCol_TextDisabled), score.c_str());
-                ImGui::PopID();
             }
         }
 
@@ -1119,29 +1089,10 @@ namespace ui
                     ImGui::TextDisabled("%s", summary.c_str());
                 return true;
             }
-            const achievements::Achievement* a = s_describedAch ? achievements::Data().Find(s_describedAch) : nullptr;
-            if (!a)
+            if (!s_describedAchShow)
                 return false;
-            int64_t when = 0;
-            if (achievements::IsUnlocked(a->id, &when))
-            {
-                ImGui::TextWrapped("%s", a->unlocked.c_str());
-                char date[64] = "";
-                if (when > 0)
-                {
-                    const std::time_t t = std::time_t(when);
-                    if (const std::tm* local = std::localtime(&t))
-                        std::strftime(date, sizeof(date), " on %Y-%m-%d at %H:%M", local);
-                }
-                PushAccentText();
-                ImGui::Text("Unlocked%s, %uG.", date, unsigned(a->gamerscore));
-                PopAccentText();
-            }
-            else
-            {
-                ImGui::TextWrapped("%s", a->locked.c_str());
-                ImGui::TextDisabled("Locked, %uG. %s", unsigned(a->gamerscore), summary.c_str());
-            }
+            ImGui::TextWrapped("The 15 achievements, one for each Blacklist rival: what each is for, and when it unlocked.");
+            ImGui::TextDisabled("%s", summary.c_str());
             return true;
         }
 
@@ -1595,7 +1546,7 @@ namespace ui
 #endif
 
         // Pages: LB/RB (Q/E) or the tabs; not under a dialog, which keeps them.
-        const bool dialog = ImGui::IsPopupOpen("reset") || UpdateDialogOpen()
+        const bool dialog = ImGui::IsPopupOpen("reset") || UpdateDialogOpen() || AchievementsPanelOpen()
             || DownloadDialogOpen() || QuitPromptOpen();
         if (int delta = dialog ? 0 : PageDelta())
         {
@@ -1649,7 +1600,7 @@ namespace ui
                 ImGui::SetKeyOwner(key, ImHashStr("controller-row"));
         s_describedPadReset = false;
         s_describedAchReset = false;
-        s_describedAch = 0;
+        s_describedAchShow = false;
         // For the B check at the end: B's nav cancel (in ImGui's NewFrame,
         // before this) takes the waiting row's focus, and KeyRow then ends
         // the wait before that check could see it.
@@ -1739,7 +1690,7 @@ namespace ui
                         for (const char* text : { "Start", "17/17" })
                             valueWidth = std::max(valueWidth, ImGui::CalcTextSize(text).x);
                     if (category == Category::Achievements)
-                        for (const char* text : { "None yet", "Press again", "Reset", "Locked", "350G" })
+                        for (const char* text : { "None yet", "Press again", "Reset", "15 / 15" })
                             valueWidth = std::max(valueWidth, ImGui::CalcTextSize(text).x);
                     valueWidth += 2 * kSpaceM * s;
                     float arrow = ImGui::GetFrameHeight();
@@ -1910,6 +1861,8 @@ namespace ui
             popup = true;
         if (DrawDownloadDialog())
             popup = true;
+        if (DrawAchievementsPanel())
+            popup = true;
 #if SB_QUIT_GAME
         if (DrawQuitPrompt())
             popup = true;
@@ -1949,6 +1902,7 @@ namespace ui
             ImGui::ClosePopupToLevel(0, false);
         ForgetUpdateDialog();
         ForgetDownloadDialog();
+        ForgetAchievementsPanel();
     }
 
     bool SettingsMenuWaitsForPad()

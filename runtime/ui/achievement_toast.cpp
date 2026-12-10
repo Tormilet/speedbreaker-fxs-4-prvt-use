@@ -48,39 +48,42 @@ namespace ui
 
         // Icons by SPA image id (nullptr: none to be had), made once.
         std::unordered_map<uint32_t, ImTextureData*> s_icons;
+    }
 
-        ImTextureData* Icon(uint32_t imageId)
-        {
-            if (auto it = s_icons.find(imageId); it != s_icons.end())
-                return it->second;
-            ImTextureData* tex = nullptr;
+    ImTextureData* AchievementIcon(uint32_t imageId)
+    {
+        if (auto it = s_icons.find(imageId); it != s_icons.end())
+            return it->second;
+        ImTextureData* tex = nullptr;
 #if SDL_VERSION_ATLEAST(3, 4, 0)
-            const auto png = achievements::Data().Image(imageId);
-            if (!png.empty())
-                if (SDL_IOStream* io = SDL_IOFromConstMem(png.data(), png.size()))
-                    if (SDL_Surface* loaded = SDL_LoadPNG_IO(io, true))
+        const auto png = achievements::Data().Image(imageId);
+        if (!png.empty())
+            if (SDL_IOStream* io = SDL_IOFromConstMem(png.data(), png.size()))
+                if (SDL_Surface* loaded = SDL_LoadPNG_IO(io, true))
+                {
+                    if (SDL_Surface* rgba = SDL_ConvertSurface(loaded, SDL_PIXELFORMAT_RGBA32))  // R, G, B, A bytes
                     {
-                        if (SDL_Surface* rgba = SDL_ConvertSurface(loaded, SDL_PIXELFORMAT_ABGR8888))  // R, G, B, A bytes
-                        {
-                            tex = IM_NEW(ImTextureData)();
-                            tex->Create(ImTextureFormat_RGBA32, rgba->w, rgba->h);
-                            tex->UseColors = true;
-                            auto* out = static_cast<unsigned char*>(tex->GetPixels());
-                            for (int y = 0; y < rgba->h; y++)
-                                std::memcpy(out + size_t(y) * rgba->w * 4, static_cast<const unsigned char*>(rgba->pixels) + size_t(y) * rgba->pitch,
-                                    size_t(rgba->w) * 4);
-                            ImGui::RegisterUserTexture(tex);
-                            SDL_DestroySurface(rgba);
-                        }
-                        SDL_DestroySurface(loaded);
+                        tex = IM_NEW(ImTextureData)();
+                        tex->Create(ImTextureFormat_RGBA32, rgba->w, rgba->h);
+                        tex->UseColors = true;
+                        auto* out = static_cast<unsigned char*>(tex->GetPixels());
+                        for (int y = 0; y < rgba->h; y++)
+                            std::memcpy(out + size_t(y) * rgba->w * 4, static_cast<const unsigned char*>(rgba->pixels) + size_t(y) * rgba->pitch,
+                                size_t(rgba->w) * 4);
+                        ImGui::RegisterUserTexture(tex);
+                        SDL_DestroySurface(rgba);
                     }
-            if (!tex)
-                fprintf(stderr, "[achievements] icon %u couldn't be read: %s\n", imageId, SDL_GetError());
+                    SDL_DestroySurface(loaded);
+                }
+        if (!tex)
+            fprintf(stderr, "[achievements] icon %u couldn't be read: %s\n", imageId, SDL_GetError());
 #endif
-            s_icons[imageId] = tex;
-            return tex;
-        }
+        s_icons[imageId] = tex;
+        return tex;
+    }
 
+    namespace
+    {
         float Clamp01(double x) { return float(std::clamp(x, 0.0, 1.0)); }
         float EaseOutCubic(float t) { return 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t); }
         float EaseInCubic(float t) { return t * t * t; }
@@ -192,7 +195,7 @@ namespace ui
         const float iconSize = (disc - 12.0f * s) * scale;
         const ImVec2 iconCentre(p0.x + height * 0.5f, centre.y);
         const ImVec2 i0(iconCentre.x - iconSize * 0.5f, iconCentre.y - iconSize * 0.5f), i1(i0.x + iconSize, i0.y + iconSize);
-        if (ImTextureData* tex = Icon(a->imageId))
+        if (ImTextureData* tex = AchievementIcon(a->imageId))
             draw->AddImageRounded(tex->GetTexRef(), i0, i1, ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, iconSize * 0.5f);
         else
             draw->AddCircleFilled(iconCentre, iconSize * 0.5f, Col(kAccent, 0.85f));
