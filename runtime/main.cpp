@@ -685,6 +685,7 @@ int main(int argc, char** argv)
     platform::Thread thread{};
     platform::StartThread(&thread, HOST_STACK, GuestMain, &params);
     report::StartWatchdog();  // hang reports (and the NFSMW_TEST_* switches)
+    report::StartProfiler();  // NFSMW_PROFILE (DIAGNOSTIC)
 
 #ifdef __linux__
     // NFSMW_ALLOW_DEBUGGER=1: let gdb/perf attach with Yama ptrace_scope 1.
