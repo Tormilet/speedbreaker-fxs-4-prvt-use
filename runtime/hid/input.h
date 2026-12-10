@@ -108,6 +108,8 @@ namespace hid
     // Strength set, for under a second, then takes the game's request back.
     // False: no controller to try it on, or Vibration is off.
     bool TestVibration();
+    // Main thread: its pulse is under way (the row reads "Rumbling...").
+    bool TestingVibration();
     // The calling thread's last read of player 1's state (XamInputGetState,
     // user 0): which of it the keyboard or a wheel held (hid/input_sources.h;
     // game/controller_split.h). Nothing read yet: all the controller's.

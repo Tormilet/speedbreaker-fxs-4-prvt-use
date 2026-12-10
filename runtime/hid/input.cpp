@@ -1315,6 +1315,11 @@ namespace hid
             ou.rumbleDirty = true;
     }
 
+    bool TestingVibration()
+    {
+        return SDL_GetTicks() < s_testUntil;
+    }
+
     bool TestVibration()
     {
         if (!s_gamepad || !settings::GetBool(settings::Id::Vibration))
