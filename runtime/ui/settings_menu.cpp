@@ -1283,10 +1283,12 @@ namespace ui
                     ImGui::TextDisabled("Changes take effect the next time the game starts.");
                 return;
             }
-            // Dimmed while Vibration is off: why.
+            // Dimmed while Vibration is off: why. The Wheel page has no
+            // Vibration row of its own, so its line says where it is.
             if (Inactive(o.id))
             {
-                ImGui::TextDisabled("Vibration is off: turn it on to set this.");
+                ImGui::TextDisabled(o.category == Category::Wheel ? "Vibration (Input) is off: turn it on to set this."
+                                                                   : "Vibration is off: turn it on to set this.");
                 return;
             }
             // 7.1 Speakers: what it does, then (below) what this output is.
