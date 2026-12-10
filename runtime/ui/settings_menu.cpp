@@ -979,12 +979,13 @@ namespace ui
         // rumbles player 1's controller as a hard knock would, at the
         // strength set (hid::TestVibration). Its value says what A does and
         // then what is under way, as the other action rows' do (Calibrate's
-        // Start, Save Bug Report's Saving...). Dimmed with no controller, or
-        // while Vibration is off.
+        // Start, Save Bug Report's Saving...). With no controller, or while
+        // Vibration is off, Start dimmed: the help line says why, as on the
+        // other dimmed rows.
         void TestVibrationRow(float valueWidth)
         {
             const bool pad = hid::PlayerOneGamepad() != nullptr, on = settings::GetBool(Id::Vibration);
-            const char* value = !pad ? "No controller" : !on ? "Vibration off" : hid::TestingVibration() ? "Rumbling..." : "Start";
+            const char* value = pad && on && hid::TestingVibration() ? "Rumbling..." : "Start";
             if (ActionRow("test-vibration", "Test Vibration", value, valueWidth, s_describedTestVibration, !pad || !on) && pad && on)
                 hid::TestVibration();
         }
@@ -1739,7 +1740,7 @@ namespace ui
                         for (const char* text : { "Saving...", "Checking...", "Couldn't check (offline)", UpdateRowValue() })
                             valueWidth = std::max(valueWidth, ImGui::CalcTextSize(text).x);
                     if (category == Category::Input)
-                        for (const char* text : { "No controller", "Vibration off", "Start", "Rumbling..." })
+                        for (const char* text : { "Start", "Rumbling..." })
                             valueWidth = std::max(valueWidth, ImGui::CalcTextSize(text).x);
                     if (category == Category::Wheel)
                         for (const char* text : { "Start", "17/17" })
