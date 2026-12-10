@@ -35,6 +35,8 @@ sb_test(block_ranges_test)
 # (XDBF) parser, the XEX resource lookup, the Blacklist sync and achievements.txt.
 # NFSMW_SPA_FILE=<the SPA cut from your own default.xex> checks the real one too.
 sb_test(achievements_test)
+# Settings > Input > Vibration Strength (hid/rumble_strength.h): the motors' share.
+sb_test(rumble_strength_test)
 # Where guest memory and the upload ring go (gpu/memory_plan.h, header only).
 sb_test(memory_plan_test)
 # A discrete GPU's PCIe link for the logs (gpu/pcie_link.h, header only; issue #40).

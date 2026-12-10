@@ -89,6 +89,7 @@ namespace ui
         bool s_describedAchReset = false;
         bool s_describedAchShow = false;
         uint64_t s_achResetArmedUntil = 0;
+        bool s_describedTestVibration = false;  // Settings > Input > Test Vibration
 
         void EndWait()
         {
@@ -536,6 +537,17 @@ namespace ui
             return true;
         }
 
+        // A row that does nothing while another is off: shown dimmed, the
+        // cursor still stops on it (the help line says why), its value
+        // doesn't change. Vibration Strength and the wheel's Force Feedback
+        // while Vibration (Input) is off.
+        bool Inactive(Id id)
+        {
+            if (id == Id::VibrationStrength || id == Id::ForceFeedback)
+                return !settings::GetBool(Id::Vibration);
+            return false;
+        }
+
         // One of the Controls page's Controller rows (hidden options it draws itself).
         bool IsPadOption(Id id)
         {
@@ -564,10 +576,11 @@ namespace ui
 
         // A row's label, drawn here rather than by its Selectable (after it:
         // the highlight is the Selectable's item rect).
-        float RowLabel(ImVec2 pos, const char* label)
+        float RowLabel(ImVec2 pos, const char* label, bool dimmed = false)
         {
             float mid = (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f;
-            ImGui::GetWindowDrawList()->AddText(ImVec2(pos.x, CentredTextTop(mid)), ImGui::GetColorU32(ImGuiCol_Text), label);
+            ImGui::GetWindowDrawList()->AddText(ImVec2(pos.x, CentredTextTop(mid)),
+                ImGui::GetColorU32(dimmed ? ImGuiCol_TextDisabled : ImGuiCol_Text), label);
             return mid;
         }
 
@@ -582,6 +595,7 @@ namespace ui
                 stored = 1.0;
             if (o.id == Id::FrameRate)
                 stored = FrameRateChoice();
+            const bool inactive = Inactive(o.id);
             ImGui::PushID(int(o.id));
             ImGui::TableNextRow(ImGuiTableRowFlags_None, rowHeight);
             ImGui::TableNextColumn();
@@ -597,7 +611,7 @@ namespace ui
             bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenOverlappedByItem);
             if (focused || (hovered && s_described == Id::Count))
                 s_described = o.id;
-            const float mid = RowLabel(labelPos, o.label);
+            const float mid = RowLabel(labelPos, o.label, inactive);
 
             // Markers after the label: mod files, set
             // by the environment, waits for a restart.
@@ -690,7 +704,7 @@ namespace ui
             std::string text = ValueText(o, stored);
             ImVec2 size = ImGui::CalcTextSize(text.c_str());
             ImDrawList* draw = ImGui::GetWindowDrawList();
-            ImU32 color = ImGui::GetColorU32(focused ? ImGuiCol_PlotLines : ImGuiCol_Text);
+            ImU32 color = ImGui::GetColorU32(inactive ? ImGuiCol_TextDisabled : focused ? ImGuiCol_PlotLines : ImGuiCol_Text);
             draw->AddText(ImVec2(valueMin.x + (valueWidth - size.x) * 0.5f, CentredTextTop(mid)), color, text.c_str());
             // Numbers get a bar showing where they sit in their range.
             if ((o.type == settings::Type::Int || o.type == settings::Type::Float) && o.max > o.min)
@@ -698,12 +712,13 @@ namespace ui
                 float t = float(std::clamp((stored - o.min) / (o.max - o.min), 0.0, 1.0));
                 float y = valueMin.y + arrow - 3.0f * s;
                 draw->AddRectFilled(ImVec2(valueMin.x, y), ImVec2(valueMin.x + valueWidth, y + 2.0f * s), ImGui::GetColorU32(ImGuiCol_FrameBg));
-                draw->AddRectFilled(ImVec2(valueMin.x, y), ImVec2(valueMin.x + valueWidth * t, y + 2.0f * s), ImGui::GetColorU32(ImGuiCol_SliderGrab));
+                draw->AddRectFilled(ImVec2(valueMin.x, y), ImVec2(valueMin.x + valueWidth * t, y + 2.0f * s),
+                    ImGui::GetColorU32(inactive ? ImGuiCol_TextDisabled : ImGuiCol_SliderGrab));
             }
 
             if (delta && !locked && o.id == Id::FrameRate)
                 ChangeFrameRate(stored, delta, wrap);
-            else if (delta && !locked)
+            else if (delta && !locked && !inactive)
                 Change(o, stored, delta, wrap);
             ImGui::PopID();
         }
@@ -934,7 +949,7 @@ namespace ui
 
         // An action, not an option: a label and what it shows now (no
         // arrows). True when A (or a click) pressed it.
-        bool ActionRow(const char* id, const char* label, const char* value, float valueWidth, bool& described)
+        bool ActionRow(const char* id, const char* label, const char* value, float valueWidth, bool& described, bool dimmed = false)
         {
             const float rowHeight = RowHeight();
             ImGui::PushID(id);
@@ -947,7 +962,7 @@ namespace ui
             bool focused = ImGui::IsItemFocused();
             if (focused || (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenOverlappedByItem) && s_described == Id::Count))
                 described = true;
-            const float mid = RowLabel(labelPos, label);
+            const float mid = RowLabel(labelPos, label, dimmed);
             ImGui::TableNextColumn();
             float arrow = ImGui::GetFrameHeight();
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (rowHeight - arrow) * 0.5f);
@@ -955,9 +970,21 @@ namespace ui
             ImGui::Dummy(ImVec2(valueWidth + arrow * 2, arrow));
             ImVec2 size = ImGui::CalcTextSize(value);
             ImGui::GetWindowDrawList()->AddText(ImVec2(min.x + arrow + (valueWidth - size.x) * 0.5f, CentredTextTop(mid)),
-                ImGui::GetColorU32(focused ? ImGuiCol_PlotLines : ImGuiCol_Text), value);
+                ImGui::GetColorU32(dimmed ? ImGuiCol_TextDisabled : focused ? ImGuiCol_PlotLines : ImGuiCol_Text), value);
             ImGui::PopID();
             return activated;
+        }
+
+        // Settings > Input > Test Vibration, under Vibration Strength: A
+        // rumbles player 1's controller as a hard knock would, at the
+        // strength set (hid::TestVibration). Dimmed with no controller, or
+        // while Vibration is off.
+        void TestVibrationRow(float valueWidth)
+        {
+            const bool pad = hid::PlayerOneGamepad() != nullptr, on = settings::GetBool(Id::Vibration);
+            const char* value = !pad ? "No controller" : !on ? "Vibration off" : "Try";
+            if (ActionRow("test-vibration", "Test Vibration", value, valueWidth, s_describedTestVibration, !pad || !on) && pad && on)
+                hid::TestVibration();
         }
 
         // Settings > Wheel > Calibrate. The wheels we know say which axis
@@ -1178,6 +1205,17 @@ namespace ui
         {
             if (AchievementHelp())
                 return;
+            if (s_describedTestVibration)
+            {
+                if (!hid::PlayerOneGamepad())
+                    ImGui::TextDisabled("No controller is connected.");
+                else if (!settings::GetBool(Id::Vibration))
+                    ImGui::TextDisabled("Vibration (above) is off: turn it on to try it.");
+                else
+                    ImGui::TextDisabled("A rumbles the controller as a hard knock in a race would, at %d%% (Vibration Strength).",
+                        int(settings::GetValue(Id::VibrationStrength)));
+                return;
+            }
             if (s_describedUpdate)
             {
                 UpdateRowHelp();
@@ -1422,6 +1460,12 @@ namespace ui
                     ImGui::TextDisabled("Changes take effect the next time the game starts.");
                 return;
             }
+            // Dimmed while Vibration is off: why.
+            if (Inactive(o.id))
+            {
+                ImGui::TextDisabled("Vibration (Input) is off: turn it on to set this.");
+                return;
+            }
             // 7.1 Speakers: what it does, then (below) what this output is.
             // (Other rows show only the line below: their descriptions have
             // been left out of the help line since the Controls page, PR #12.)
@@ -1601,6 +1645,7 @@ namespace ui
         s_describedPadReset = false;
         s_describedAchReset = false;
         s_describedAchShow = false;
+        s_describedTestVibration = false;
         // For the B check at the end: B's nav cancel (in ImGui's NewFrame,
         // before this) takes the waiting row's focus, and KeyRow then ends
         // the wait before that check could see it.
@@ -1686,6 +1731,9 @@ namespace ui
                     if (category == Category::Advanced)
                         for (const char* text : { "Saving...", "Checking...", "Couldn't check (offline)", UpdateRowValue() })
                             valueWidth = std::max(valueWidth, ImGui::CalcTextSize(text).x);
+                    if (category == Category::Input)
+                        for (const char* text : { "No controller", "Vibration off", "Try" })
+                            valueWidth = std::max(valueWidth, ImGui::CalcTextSize(text).x);
                     if (category == Category::Wheel)
                         for (const char* text : { "Start", "17/17" })
                             valueWidth = std::max(valueWidth, ImGui::CalcTextSize(text).x);
@@ -1724,6 +1772,8 @@ namespace ui
                                     OptionRow(o, valueWidth, focusFirst);
                                     focusFirst = false;
                                 }
+                        if (category == Category::Input)
+                            TestVibrationRow(valueWidth);
                         if (category == Category::Wheel)
                             CalibrateRow(valueWidth);
                         if (category == Category::Achievements)
