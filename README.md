@@ -524,8 +524,10 @@ loads with it off; that content is hidden again.
 **Achievements:** the Xbox 360's 15 achievements, one for each Blacklist rival, unlock when the
 game awards them, as on the console: the game's own call, at the moment you take a rival's spot.
 Their names, descriptions, gamerscore and icons come from your own `default.xex`. A notification
-pops up at the bottom of the screen with a soft chime. Show Achievements opens the list on a panel
-of its own: each one's icon, gamerscore, what it is for and when you unlocked it. They are kept for every career at once, as the 360 kept them per gamer, in
+pops up at the bottom of the screen with a soft water-drop sound as it opens and a smaller one as
+it closes. Show Achievements opens the list on a panel of its own: each one's icon, gamerscore, what
+it is for and when you unlocked it. They are kept for every career at once, as the 360 kept them
+per gamer, in
 `achievements.txt` in the user data folder; Reset Achievements (asked twice) forgets them, for a
 new career to earn them again. Notifications (On), Notification Sound (On; at the Master Volume,
 none while muted), Sync from Career (On): a career loaded with rivals already beaten (from before

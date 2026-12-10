@@ -3,7 +3,8 @@
 // The achievement notification (game/achievements.h): a disc with the
 // achievement's icon pops up at the bottom centre of the screen, opens into
 // a capsule ("Achievement unlocked", "10G – Defeat Ho Seun "Sonny""), holds
-// for four seconds and closes back, with a chime (apu/chime.h). Several take
+// for four seconds and closes back, a sound with its opening and another with
+// its closing (apu/chime.h). Several take
 // turns. It sits above the one-line toasts' place, clear of the game's
 // pursuit meter, and waits while the settings menu or a panel is up.
 // Drawn on ImGui's foreground list: no window, no input. Sizes are points at
@@ -44,6 +45,7 @@ namespace ui
         bool s_showing = false;
         uint16_t s_id = 0;
         double s_elapsed = 0.0;   // seconds into this one (stopped while waiting)
+        bool s_closeSounded = false;
         Clock::time_point s_last{}, s_nextAllowed{};
 
         // Icons by SPA image id (nullptr: none to be had), made once.
@@ -123,8 +125,9 @@ namespace ui
                 return;
             s_showing = true;
             s_elapsed = 0.0;
+            s_closeSounded = false;
             if (settings::GetBool(settings::Id::AchievementSound))
-                apu::PlayAchievementChime();
+                apu::PlayAchievementChime(apu::Chime::Open);
         }
         else
             s_elapsed += std::min(dt, 0.1);  // a long frame (a load) doesn't skip the show
@@ -146,6 +149,14 @@ namespace ui
         const double t = s_elapsed;
         const double openAt = kPop, textAt = openAt + kOpen, holdAt = textAt + kTextIn, textOutAt = holdAt + kHold,
                      closeAt = textOutAt + kTextOut, shrinkAt = closeAt + kClose;
+        // The close's sound from the capsule starting to close: its drop
+        // lands as the disc goes (apu/chime_synth.h kCloseDropAt).
+        if (t >= closeAt && !s_closeSounded)
+        {
+            s_closeSounded = true;
+            if (settings::GetBool(settings::Id::AchievementSound))
+                apu::PlayAchievementChime(apu::Chime::Close);
+        }
         float scale = 1.0f, open = 1.0f, text = 1.0f;
         if (t < openAt)
             scale = EaseOutBack(Clamp01(t / kPop)), open = 0.0f, text = 0.0f;
