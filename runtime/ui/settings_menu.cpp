@@ -18,6 +18,7 @@
 #include "quit_game.h"
 
 #include <apu/audio.h>       // the 7.1 Speakers row's note: the output's channels
+#include <game/achievements.h>  // the Achievements page: the list, Reset
 #include <game/language.h>  // the Language row's note: what the installed files give
 #include <gpu/renderer.h>    // Internal Resolution's labels: what each entry renders now
 #include <region/region.h>   // the ESRB row: USA only
@@ -80,6 +81,12 @@ namespace ui
         uint32_t s_padTaken = 0;          // the input a wait took, owned from ImGui until it's let go
         bool s_padWaitedThisFrame = false;
         bool s_describedPadReset = false;
+        // Settings > Achievements: Show Achievements' or Reset's row under
+        // the cursor; Reset asks twice (A again before this,
+        // SDL ticks in ms).
+        bool s_describedAchReset = false;
+        bool s_describedAchShow = false;
+        uint64_t s_achResetArmedUntil = 0;
 
         void EndWait()
         {
@@ -187,6 +194,8 @@ namespace ui
                 return !settings::Info(Id::GameLanguage).hidden || !settings::Info(Id::BlackEdition).hidden;
             if (c == Category::Mods)
                 return mods::Available();
+            if (c == Category::Achievements)  // none without the game's SPA
+                return !achievements::Data().achievements.empty();
 #if defined(__APPLE__) && TARGET_OS_IOS
             if (c == Category::Controls)  // the keyboard's rows, or the controller's
                 return SDL_HasKeyboard() || hid::PlayerOneGamepad();
@@ -953,6 +962,64 @@ namespace ui
                 OpenUpdateDialog();
         }
 
+        // Settings > Achievements, under its options: Show Achievements
+        // (the list, on a panel of its own: achievements_panel.cpp), then
+        // Reset Achievements (A twice within four seconds).
+        constexpr uint64_t kResetArmMs = 4000;
+
+        void AchievementRows(float valueWidth)
+        {
+            const int count = int(achievements::Data().achievements.size()), unlocked = achievements::UnlockedCount();
+            const std::string shown = std::to_string(unlocked) + " / " + std::to_string(count);
+            if (ActionRow("achievements-show", "Show Achievements", shown.c_str(), valueWidth, s_describedAchShow))
+                OpenAchievementsPanel();
+
+            const uint64_t now = SDL_GetTicks();
+            const bool armed = now < s_achResetArmedUntil;
+            const char* value = unlocked == 0 ? "None yet" : armed ? "Press again" : "Reset";
+            if (ActionRow("achievements-reset", "Reset Achievements", value, valueWidth, s_describedAchReset) && unlocked > 0)
+            {
+                if (armed)
+                {
+                    fprintf(stderr, "[settings] menu: achievements reset\n");
+                    achievements::ResetAll();
+                    s_achResetArmedUntil = 0;
+                }
+                else
+                    s_achResetArmedUntil = now + kResetArmMs;
+            }
+        }
+
+        // The help line for that page's own rows; false when the cursor is on neither.
+        bool AchievementHelp()
+        {
+            const int count = int(achievements::Data().achievements.size()), unlocked = achievements::UnlockedCount();
+            int total = 0;
+            for (const achievements::Achievement& a : achievements::Data().achievements)
+                total += a.gamerscore;
+            const std::string summary = std::format("{} of {} unlocked, {} of {} gamerscore.", unlocked, count,
+                achievements::UnlockedScore(), total);
+            if (s_describedAchReset)
+            {
+                ImGui::TextWrapped("Forgets every achievement unlocked, so a new career earns them again. Your saves and "
+                                   "careers aren't touched.");
+                if (SDL_GetTicks() < s_achResetArmedUntil)
+                {
+                    PushAccentText();
+                    ImGui::TextUnformatted("Press A again to reset them all.");
+                    PopAccentText();
+                }
+                else
+                    ImGui::TextDisabled("%s", summary.c_str());
+                return true;
+            }
+            if (!s_describedAchShow)
+                return false;
+            ImGui::TextWrapped("The 15 achievements, one for each Blacklist rival: what each is for, and when it unlocked.");
+            ImGui::TextDisabled("%s", summary.c_str());
+            return true;
+        }
+
         bool QuitPromptOpen()
         {
 #if SB_QUIT_GAME
@@ -1033,6 +1100,8 @@ namespace ui
 
         void HelpLine()
         {
+            if (AchievementHelp())
+                return;
             if (s_describedUpdate)
             {
                 UpdateRowHelp();
@@ -1364,7 +1433,7 @@ namespace ui
 #endif
 
         // Pages: LB/RB (Q/E) or the tabs; not under a dialog, which keeps them.
-        const bool dialog = ImGui::IsPopupOpen("reset") || UpdateDialogOpen()
+        const bool dialog = ImGui::IsPopupOpen("reset") || UpdateDialogOpen() || AchievementsPanelOpen()
             || DownloadDialogOpen() || QuitPromptOpen();
         if (int delta = dialog ? 0 : PageDelta())
         {
@@ -1417,6 +1486,8 @@ namespace ui
             for (ImGuiKey key = ImGuiKey_GamepadStart; key <= ImGuiKey_GamepadRStickDown; key = ImGuiKey(key + 1))
                 ImGui::SetKeyOwner(key, ImHashStr("controller-row"));
         s_describedPadReset = false;
+        s_describedAchReset = false;
+        s_describedAchShow = false;
         // For the B check at the end: B's nav cancel (in ImGui's NewFrame,
         // before this) takes the waiting row's focus, and KeyRow then ends
         // the wait before that check could see it.
@@ -1505,6 +1576,9 @@ namespace ui
                     if (category == Category::Wheel)
                         for (const char* text : { "Start", "17/17" })
                             valueWidth = std::max(valueWidth, ImGui::CalcTextSize(text).x);
+                    if (category == Category::Achievements)
+                        for (const char* text : { "None yet", "Press again", "Reset", "15 / 15" })
+                            valueWidth = std::max(valueWidth, ImGui::CalcTextSize(text).x);
                     valueWidth += 2 * kSpaceM * s;
                     float arrow = ImGui::GetFrameHeight();
                     ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, cellPadding);
@@ -1539,6 +1613,8 @@ namespace ui
                                 }
                         if (category == Category::Wheel)
                             CalibrateRow(valueWidth);
+                        if (category == Category::Achievements)
+                            AchievementRows(valueWidth);
                         if (category == Category::Advanced)
                         {
                             BugReportRow(valueWidth);
@@ -1672,6 +1748,8 @@ namespace ui
             popup = true;
         if (DrawDownloadDialog())
             popup = true;
+        if (DrawAchievementsPanel())
+            popup = true;
 #if SB_QUIT_GAME
         if (DrawQuitPrompt())
             popup = true;
@@ -1711,6 +1789,7 @@ namespace ui
             ImGui::ClosePopupToLevel(0, false);
         ForgetUpdateDialog();
         ForgetDownloadDialog();
+        ForgetAchievementsPanel();
     }
 
     bool SettingsMenuWaitsForPad()
