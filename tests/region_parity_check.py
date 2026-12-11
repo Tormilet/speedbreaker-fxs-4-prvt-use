@@ -78,6 +78,23 @@ ALLOWED = {
     ('pal-es', 'wiring', 'tests/CMakeLists.txt'): 'region_addresses_check\'s default region',
 }
 
+# USA-only [[midasm_hook]]s, each with its reason: the other regions' builds
+# simply lack them (their runtime functions go uncalled there).
+USA_ONLY_HOOKS = {
+    # Simulation Rate, path B of the 120 fps study (game/world_step.h):
+    # placed by hand in the USA image; no PAL image was at hand to place it.
+    'WorldStepLength': 'Simulation Rate, USA only',
+    'WorldStepCap': 'Simulation Rate, USA only',
+    'RealTimeFramesAtLeastOne': 'Simulation Rate over 60, USA only',
+    'RealTimeFramesShadow': 'Simulation Rate over 60 (the particles\' frame count), USA only',
+    'ParticleGateFrameR9': 'Simulation Rate over 60 (the particles\' per-frame gate), USA only',
+    'ParticleGateFrameR10': 'Simulation Rate over 60 (the particles\' per-frame gate), USA only',
+    'SkyTurnStep': 'Simulation Rate over 60 (the sky dome\'s turn), USA only',
+    'PursuitCooldownLog': 'NFSMW_PURSUIT_LOG (DIAGNOSTIC), USA only',
+    'FrontEndTicks': 'Simulation Rate (carried front end ticks), USA only',
+    'MemcardTicks': 'Simulation Rate (carried memory card ticks), USA only',
+}
+
 # [main] settings that are the region's own (paths to its disc and output).
 REGION_PATHS = {'file_path', 'out_directory_path'}
 
@@ -168,6 +185,8 @@ class Checker:
             return d
         u, r = by_name(usa), by_name(reg)
         for name in u:
+            if name not in r and kind == 'midasm_hook' and name in USA_ONLY_HOOKS:
+                continue
             if name not in r:
                 at = ', '.join(hexs(h.get('address')) for h in u[name])
                 self.fail(region, f'{rel} has no [[{kind}]] "{name}" ({usa_rel} has it at {at}): '

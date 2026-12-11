@@ -667,6 +667,26 @@ namespace report
             s_threads[t_slot].guest = ctx;
     }
 
+#ifdef _WIN32
+    bool OpenRegisteredThread(const char* part, void*& handle, uintptr_t& stackHigh, char* name, size_t nameSize)
+    {
+        std::lock_guard lock(s_threadsMutex);
+        for (ThreadSlot& s : s_threads)
+        {
+            if (!s.used.load(std::memory_order_acquire) || !s.handle || !strstr(s.name, part))
+                continue;
+            HANDLE copy = nullptr;
+            if (!DuplicateHandle(GetCurrentProcess(), s.handle, GetCurrentProcess(), &copy, 0, FALSE, DUPLICATE_SAME_ACCESS))
+                return false;
+            handle = copy;
+            stackHigh = s.stackHigh;
+            snprintf(name, nameSize, "%s", s.name);
+            return true;
+        }
+        return false;
+    }
+#endif
+
     void StartWatchdog()
     {
         if (s_started.exchange(true))

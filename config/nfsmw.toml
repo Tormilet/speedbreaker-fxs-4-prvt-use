@@ -268,6 +268,83 @@ name = "WorldSteps"
 address = 0x823A2424
 registers = ["r30"]
 
+# Simulation Rate (runtime/game/world_step.h; USA only for now): the world
+# step's length, at the stepper's constructor (sub_823A1A40) before it stores
+# the step (f13, 1/60 s) at +0x20 ...
+[[midasm_hook]]
+name = "WorldStepLength"
+address = 0x823A1A98
+registers = ["f13"]
+
+# The real-time frame counter (AdvanceRealTime, 0x823C66C8) adds at least 1 a
+# frame (runtime/game/frame_time.cpp; Simulation Rate over 60: not).
+[[midasm_hook]]
+name = "RealTimeFramesAtLeastOne"
+address = 0x823C6724
+jump_address_on_true = 0x823C6728
+
+# The frames it adds, at least 1 each, as the console counts them; the
+# particles' per-frame gate keys on that count with Simulation Rate over 60
+# (frame_time.cpp: else every other frame at 120 drew no particles).
+[[midasm_hook]]
+name = "RealTimeFramesShadow"
+address = 0x823C673C
+registers = ["r8"]
+
+[[midasm_hook]]
+name = "ParticleGateFrameR9"
+address = 0x8243B0C8
+registers = ["r9"]
+
+[[midasm_hook]]
+name = "ParticleGateFrameR10"
+address = 0x8243B110
+registers = ["r10"]
+
+[[midasm_hook]]
+name = "ParticleGateFrameR10"
+address = 0x82447460
+registers = ["r10"]
+
+[[midasm_hook]]
+name = "ParticleGateFrameR10"
+address = 0x8222B0B4
+registers = ["r10"]
+
+# The sky dome's turn a call, cut to whole units: with Simulation Rate over 60,
+# the console's speed with the fraction carried (frame_time.cpp).
+[[midasm_hook]]
+name = "SkyTurnStep"
+address = 0x82446758
+registers = ["r7", "f9"]
+
+# AIPursuit::OnTask (sub_82117950) after its cool-down sums, for
+# NFSMW_PURSUIT_LOG (game/pursuit_diag.cpp); reads only.
+[[midasm_hook]]
+name = "PursuitCooldownLog"
+address = 0x82118E18
+registers = ["r31", "f25"]
+
+# ... and the step runner's cap (sub_823A20C0), after `li r11,6`.
+[[midasm_hook]]
+name = "WorldStepCap"
+address = 0x823A20FC
+registers = ["r11"]
+after_instruction = true
+
+# ... the front end's ticks (1/1200 s, sub_82284AE0) and the memory card
+# screens' (1/1000 s, sub_82285F60) from the frame's time, before fctiwz cuts
+# them to whole ones (frame_time.cpp: carried with Simulation Rate on).
+[[midasm_hook]]
+name = "FrontEndTicks"
+address = 0x82284B50
+registers = ["f0"]
+
+[[midasm_hook]]
+name = "MemcardTicks"
+address = 0x82285F98
+registers = ["f0"]
+
 # Fix Timebug (runtime/game/fixes.cpp): the sim step (sub_82468148) right
 # after it stores the clock plus the step (f1), before the step tasks run.
 [[midasm_hook]]

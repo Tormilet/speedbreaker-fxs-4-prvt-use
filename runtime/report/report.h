@@ -167,6 +167,15 @@ namespace report
     //                                 WAIT_REG_MEM for <w> s (0: no watchdog;
     //                                 the test switches stay armed)
     void StartWatchdog();
+#ifdef _WIN32
+    // A registered thread whose name contains `part` (the first one): a
+    // handle of its own (the caller closes it) and its stack's top, for
+    // report/profiler.cpp. False if none is registered yet.
+    bool OpenRegisteredThread(const char* part, void*& handle, uintptr_t& stackHigh, char* name, size_t nameSize);
+#endif
+    // NFSMW_PROFILE (DIAGNOSTIC): a sampling profile of named threads in the
+    // log (report/profiler.cpp; Windows only).
+    void StartProfiler();
 
     // Fed by hot paths (relaxed; costs nothing that shows).
     inline std::atomic<uint64_t> g_fileBytesRead{ 0 };   // NtReadFile

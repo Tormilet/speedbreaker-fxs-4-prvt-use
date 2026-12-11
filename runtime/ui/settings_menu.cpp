@@ -13,6 +13,8 @@
 // version, its first is "Update to v0.2.5", on every page, which opens the
 // update dialog with it.
 #include <stdafx.h>
+#include <game/world_step.h>
+#include <game/world_step_rate.h>
 #include "ui.h"
 #include "controls_legend.h"
 #include "quit_game.h"
@@ -265,8 +267,72 @@ namespace ui
         // size it picked ("Auto (3600x1600)" on a Mac, "Auto (3200x3200)" on
         // other GPUs at 2x), Shadow Edges' Auto its look ("Auto (Classic)"
         // on a Steam Deck). No window: the table's.
+        // Frame Rate's row is two settings: frame_rate (Auto, 60, 30) and
+        // Simulation Rate's 120 fps (world_step, game/world_step.h), so
+        // frame_rate keeps its own values. The row's value is 120 while
+        // world_step is, else frame_rate's. 120 is offered on displays of
+        // 120 Hz or more, or while it's chosen (to turn it off).
+        constexpr double kFrameRate120 = 120.0;
+
+        double FrameRateChoice()
+        {
+            if (settings::GetStoredValue(Id::WorldStep) == double(game::world_step::kSetting120))
+                return kFrameRate120;
+            return settings::GetStoredValue(Id::FrameRate);
+        }
+
+        bool FrameRate120Offered()
+        {
+            return video::WindowDisplayHz() >= 119.0 || FrameRateChoice() == kFrameRate120 || game::world_step::Active();
+        }
+
+        // The row's values, in order: Auto, 120 fps, 60 fps, 30 fps.
+        std::vector<double> FrameRateChoices()
+        {
+            std::vector<double> choices;
+            for (const auto& e : settings::Info(Id::FrameRate).entries)
+            {
+                choices.push_back(e.value);
+                if (e.value == settings::kFrameRateAuto && FrameRate120Offered())
+                    choices.push_back(kFrameRate120);
+            }
+            return choices;
+        }
+
+        void LogChange(const settings::Option& o, double from, settings::SetResult result);
+
+        void ChangeFrameRate(double current, int delta, bool wrap)
+        {
+            const std::vector<double> choices = FrameRateChoices();
+            auto at = std::find(choices.begin(), choices.end(), current);
+            int i = at == choices.end() ? 0 : int(at - choices.begin());
+            int next = i + delta;
+            if (next < 0 || next >= int(choices.size()))
+            {
+                if (!wrap)
+                    return;
+                next = delta > 0 ? 0 : int(choices.size()) - 1;
+            }
+            const double value = choices[size_t(next)];
+            const settings::Option& step = settings::Info(Id::WorldStep);
+            const settings::Option& rate = settings::Info(Id::FrameRate);
+            if (value == kFrameRate120)
+            {
+                // 60 underneath: what the game runs at until the restart, and
+                // what it comes back to if 120 is turned off.
+                LogChange(rate, settings::GetStoredValue(Id::FrameRate), settings::Set(Id::FrameRate, 60.0));
+                LogChange(step, settings::GetStoredValue(Id::WorldStep),
+                    settings::Set(Id::WorldStep, double(game::world_step::kSetting120)));
+                return;
+            }
+            LogChange(step, settings::GetStoredValue(Id::WorldStep), settings::Set(Id::WorldStep, double(game::world_step::kSettingOff)));
+            LogChange(rate, settings::GetStoredValue(Id::FrameRate), settings::Set(Id::FrameRate, value));
+        }
+
         std::string ValueText(const settings::Option& o, double value)
         {
+            if (o.id == Id::FrameRate && value == kFrameRate120)
+                return "120 fps";
             std::string text = settings::FormatValue(o.id, value);
             if (text == "?")
                 return text;
@@ -300,6 +366,8 @@ namespace ui
             case settings::Type::Enum:
                 for (const auto& e : o.entries)
                     measure(e.value);
+                if (o.id == Id::FrameRate)
+                    measure(kFrameRate120);
                 break;
             case settings::Type::Key:
                 width = 2 * KeyCellWidth() + KeyCellGap();
@@ -451,6 +519,9 @@ namespace ui
                 return false;
             if (o.id == Id::SmoothMotion)
                 return video::HfrOffered() || settings::GetStoredValue(o.id) != 0.0 || settings::GetBool(o.id);
+            // Simulation Rate has no row of its own: Frame Rate's 120 fps.
+            if (o.id == Id::WorldStep)
+                return false;
             if (o.id == Id::HideEsrbDisclaimer)  // the non-US builds have no such notice
                 return region::Current() == region::Release::Usa;
             return true;
@@ -500,6 +571,8 @@ namespace ui
             const bool locked = o.id == Id::Fullscreen && video::FullscreenLocked();
             if (locked)
                 stored = 1.0;
+            if (o.id == Id::FrameRate)
+                stored = FrameRateChoice();
             ImGui::PushID(int(o.id));
             ImGui::TableNextRow(ImGuiTableRowFlags_None, rowHeight);
             ImGui::TableNextColumn();
@@ -551,9 +624,10 @@ namespace ui
                 }
                 if (ModKey(o.id) && mods::packs::UnlistedAllowed())
                     marker("UNLISTED FILES ON", IM_COL32(0xF0, 0x5A, 0x4F, 0xFF));
-                if (settings::EnvOverride(o.id))
+                const bool frameRate = o.id == Id::FrameRate;  // with Simulation Rate's 120 fps
+                if (settings::EnvOverride(o.id) || (frameRate && settings::EnvOverride(Id::WorldStep)))
                     marker("ENV", ImGui::GetColorU32(ImGuiCol_TextDisabled));
-                if (settings::RestartPending(o.id))
+                if (settings::RestartPending(o.id) || (frameRate && settings::RestartPending(Id::WorldStep)))
                     marker("RESTART", ImGui::GetColorU32(ImGuiCol_PlotLines));
                 // The row is the saved choice; the system (the green button)
                 // changed the window this session: say what it is now.
@@ -618,7 +692,9 @@ namespace ui
                 draw->AddRectFilled(ImVec2(valueMin.x, y), ImVec2(valueMin.x + valueWidth * t, y + 2.0f * s), ImGui::GetColorU32(ImGuiCol_SliderGrab));
             }
 
-            if (delta && !locked)
+            if (delta && !locked && o.id == Id::FrameRate)
+                ChangeFrameRate(stored, delta, wrap);
+            else if (delta && !locked)
                 Change(o, stored, delta, wrap);
             ImGui::PopID();
         }
@@ -1212,6 +1288,41 @@ namespace ui
                 RestartRow(o, [](double choice) { return choice != 0.0 ? "Quit enabled" : "Original behavior"; });
                 return;
             }
+            // Frame Rate at 120 fps (chosen, or this run's): what it does on
+            // this display, what it costs, and when a change applies.
+            if (o.id == Id::FrameRate
+                && (FrameRateChoice() == kFrameRate120 || game::world_step::Active() || settings::RestartPending(Id::WorldStep)
+                    || settings::EnvOverride(Id::WorldStep)))
+            {
+                const settings::Option& step = settings::Info(Id::WorldStep);
+                if (settings::RestartPending(Id::WorldStep))
+                    ImGui::TextDisabled("Chosen: %s. This run: %s.", ValueText(o, FrameRateChoice()).c_str(),
+                        game::world_step::Describe().c_str());
+                else
+                    ImGui::TextDisabled("Current: %s.", game::world_step::Describe().c_str());
+                RowDescription(step);
+                if (const char* env = settings::EnvOverride(Id::WorldStep))
+                    ImGui::TextDisabled("%s sets this for this run: %s. The choice here is saved for later runs.", env,
+                        ValueText(step, settings::GetValue(Id::WorldStep)).c_str());
+                else if (settings::RestartPending(Id::WorldStep))
+                {
+                    PushAccentText();
+                    ImGui::TextUnformatted("Takes effect the next time the game starts.");
+                    PopAccentText();
+                }
+                else
+                    ImGui::TextDisabled("Changing to or from 120 fps takes effect the next time the game starts.");
+                return;
+            }
+            // With Frame Rate's 120 fps (chosen or this run's) the drift comes
+            // about twice as soon: said where the choice is Original behavior.
+            if (o.id == Id::FixTimebug && (FrameRateChoice() == kFrameRate120 || game::world_step::Active()))
+            {
+                RestartRow(o, [](double choice) {
+                    return choice != 0.0 ? "Bugfix" : "Original behavior (drifts twice as soon at 120 fps: Bugfix recommended)";
+                });
+                return;
+            }
             if (o.id == Id::FixCopSpoilerDamage || o.id == Id::FixTimebug)
             {
                 RestartRow(o, [](double choice) { return choice != 0.0 ? "Bugfix" : "Original behavior"; });
@@ -1259,6 +1370,8 @@ namespace ui
                 ImGui::TextUnformatted("Takes effect the next time the game starts.");
                 PopAccentText();
             }
+            else if (o.id == Id::SmoothMotion && settings::GetBool(o.id) && game::world_step::Requested())
+                ImGui::TextDisabled("Off while Frame Rate is 120 fps: every frame is a step of its own.");
             else if (o.id == Id::SmoothMotion && settings::GetBool(o.id) && video::FrameRate() == 30)
                 ImGui::TextDisabled("Off while the game runs at 30 fps (Frame Rate).");
             else if (o.id == Id::SmoothMotion && settings::GetBool(o.id) && !video::HfrOffered())

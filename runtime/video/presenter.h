@@ -106,6 +106,15 @@ namespace video
     int GuestVblankDivider();
     int64_t LastGuestVblank();
 
+    // Main thread: the refresh rate of the display the window is on (SDL's
+    // mode; NFSMW_TEST_DISPLAY_HZ on Windows), 0 if unknown. Simulation
+    // Rate's Match Display (game/world_step.h) decides from it at launch.
+    double WindowDisplayHz();
+    // Main thread, once Simulation Rate has set the guest vblank's rate
+    // (RefreshFit::SetGuestHz): the refreshes a vblank is on this display,
+    // counted again against it, and a [vblank] line saying what they are.
+    void NoteGuestRate();
+
     // NFSMW_GPU_TIMING=1: GPU time of the post-processing of the game's
     // frames (AA, then the scale into the swapchain image with the UI; that
     // part also holds any wait for the image), totals so far.

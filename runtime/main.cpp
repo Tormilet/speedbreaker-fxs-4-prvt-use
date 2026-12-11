@@ -17,6 +17,7 @@
 #include "kernel/dispatcher.h"
 #include "cpu/guest_time.h"
 #include <video/presenter.h>
+#include <game/world_step_rate.h>
 #include <gpu/renderer.h>
 #include <game/hfr.h>
 #include <hid/input.h>
@@ -665,6 +666,10 @@ int main(int argc, char** argv)
     // Black Edition (#100): the game's own flag, once, before any guest code runs.
     game::black_edition::ApplyAtLaunch();
 
+    // Simulation Rate (game/world_step.h): its rate for this run, from the
+    // window's display and the release, before the game builds its stepper.
+    game::world_step::Init();
+
     // Downloaded mod sets move in before the game indexes mods (mods/mods.h).
     mods::StartSession(GetUserPath());
     fixes::ApplyAtBoot();  // the Restart fixes that write game data, before the game's code runs
@@ -680,6 +685,7 @@ int main(int argc, char** argv)
     platform::Thread thread{};
     platform::StartThread(&thread, HOST_STACK, GuestMain, &params);
     report::StartWatchdog();  // hang reports (and the NFSMW_TEST_* switches)
+    report::StartProfiler();  // NFSMW_PROFILE (DIAGNOSTIC)
 
 #ifdef __linux__
     // NFSMW_ALLOW_DEBUGGER=1: let gdb/perf attach with Yama ptrace_scope 1.

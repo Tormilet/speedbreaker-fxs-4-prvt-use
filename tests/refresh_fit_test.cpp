@@ -426,6 +426,95 @@ int main()
         printf("   %d of %d caught\n", caught, plants);
     }
 
+    // ---- Simulation Rate (game/world_step.h): the guest vblank at 72-120 Hz ----
+    printf("16. the guest vblank at Simulation Rate's rate: 120 on 120, 240 and 119.88 Hz, 72 on 144, 82.5 on 165, 90 on 180; "
+           "a frame every 1-2 refreshes, 5%% a refresh early or late, 0.2 ms jitter, 30 s\n");
+    {
+        struct Case { double guest, hz; int multiple; };
+        for (const Case c : { Case{ 120, 120.0, 1 }, Case{ 120, 119.88, 1 }, Case{ 120, 240.0, 2 }, Case{ 72, 143.86, 2 },
+                 Case{ 82.5, 165.0, 2 }, Case{ 90, 180.0, 2 }, Case{ 90, 90.0, 1 } })
+        {
+            RefreshFit::SetGuestHz(c.guest);
+            const int m = RefreshFit::MultipleOf(c.hz);
+            Display d{ c.hz };
+            RefreshFit fit;
+            fit.SetMultiple(m);
+            int64_t next = 0, firstValid = -1;
+            for (int64_t k = 0; k < int64_t(c.hz * 30); k++)
+            {
+                if (k < next)
+                    continue;
+                next = k + m + (uniform() < 0.05 ? (uniform() < 0.5 ? -1 : 1) : 0);
+                fit.Add(int64_t(d.Refresh(k) + kWake + gauss(200'000)));
+                if (fit.Estimate().valid && firstValid < 0)
+                    firstValid = k;
+            }
+            const RefreshEstimate& e = fit.Estimate();
+            const double got = e.periodNs > 0 ? 1e9 / e.periodNs : 0;
+            printf("   guest %5.1f Hz on %7.2f Hz: multiple %d, valid %s after %.1f s, %.5f Hz\n", c.guest, c.hz, m, e.valid ? "yes" : "no",
+                firstValid / c.hz, got);
+            CHECK(m == c.multiple, "%.2f Hz at a %.1f Hz guest: multiple %d", c.hz, c.guest, m);
+            CHECK(e.valid && std::abs(got - c.hz) < 2e-4 * m, "%.2f Hz at a %.1f Hz guest not accepted (%.5f)", c.hz, c.guest, got);
+        }
+        // Present timing as an LG TV gave it at 120 Hz (rms about 0.6 ms):
+        // accepted at the 120 Hz guest (0.75 ms), not at 60 (0.5 ms).
+        for (const double guest : { 120.0, 60.0 })
+        {
+            RefreshFit::SetGuestHz(guest);
+            const double hz = guest == 120.0 ? 120.007 : 60.0;
+            Display d{ hz };
+            RefreshFit fit;
+            fit.SetMultiple(1);
+            for (int64_t k = 0; k < int64_t(hz * 25); k++)
+                fit.Add(int64_t(d.Refresh(k) + kWake + gauss(600'000)));
+            const RefreshEstimate& e = fit.Estimate();
+            printf("   rms %.2f ms at a %.0f Hz guest on %.3f Hz: %s\n", e.rmsNs / 1e6, guest, hz, e.valid ? "accepted" : "not accepted");
+            CHECK(e.valid == (guest == 120.0), "0.6 ms rms at a %.0f Hz guest: %s", guest, e.valid ? "accepted" : "not accepted");
+        }
+        // Held: accepted at 0.6 ms, the scatter grows to about 0.85 ms (over
+        // 0.75, under the held 1 ms): still accepted; a new fit at 0.85 ms
+        // isn't; at 1.5 ms the held one goes too.
+        {
+            RefreshFit::SetGuestHz(120);
+            Display d{ 120.007 };
+            RefreshFit held, fresh;
+            held.SetMultiple(1);
+            fresh.SetMultiple(1);
+            int64_t k = 0;
+            for (; k < int64_t(120.007 * 25); k++)
+                held.Add(int64_t(d.Refresh(k) + kWake + gauss(600'000)));
+            const bool first = held.Estimate().valid;
+            for (int64_t j = 0; j < int64_t(120.007 * 25); j++, k++)
+            {
+                const int64_t t = int64_t(d.Refresh(k) + kWake + gauss(850'000));
+                held.Add(t);
+                fresh.Add(t);
+            }
+            const bool kept = held.Estimate().valid, freshValid = fresh.Estimate().valid;
+            const double keptRms = held.Estimate().rmsNs;
+            for (int64_t j = 0; j < int64_t(120.007 * 25); j++, k++)
+                held.Add(int64_t(d.Refresh(k) + kWake + gauss(1'500'000)));
+            printf("   held at 120: 0.6 ms %s, then %.2f ms %s (a new fit: %s), then %.2f ms %s\n", first ? "accepted" : "not accepted",
+                keptRms / 1e6, kept ? "kept" : "dropped", freshValid ? "accepted" : "not accepted", held.Estimate().rmsNs / 1e6,
+                held.Estimate().valid ? "kept" : "dropped");
+            CHECK(first && kept && !freshValid && !held.Estimate().valid, "the held limit at a 120 Hz guest");
+        }
+        // No whole number of refreshes a vblank: never accepted, so the lock free-runs (variable refresh shows it evenly).
+        RefreshFit::SetGuestHz(120);
+        for (double hz : { 143.9, 165.0, 60.0, 100.0 })
+            CHECK(RefreshFit::MultipleOf(hz) == 0, "%.1f Hz has a multiple at a 120 Hz guest", hz);
+        // A fit started at 60 Hz notices the new rate (presenter.cpp's OnScreen starts it over).
+        RefreshFit::SetGuestHz(60);
+        RefreshFit old;
+        old.SetMultiple(2);
+        RefreshFit::SetGuestHz(120);
+        CHECK(old.GuestRateChanged(), "a fit counted against 60 Hz is stale at 120");
+        old.SetMultiple(2);
+        CHECK(!old.GuestRateChanged(), "started over at 120");
+        RefreshFit::SetGuestHz(60);
+        CHECK(RefreshFit::MultipleOf(120.0) == 2 && RefreshFit::MultipleOf(144.0) == 0, "back at 60: as before");
+    }
+
     printf(g_failures ? "\n%d FAILED\n" : "\nall passed\n", g_failures);
     return g_failures ? 1 : 0;
 }

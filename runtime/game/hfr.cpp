@@ -39,12 +39,14 @@
 // Everything is put back before the real picture's render starts. A frame
 // that runs no world step (or several: a hitch) draws no in-between picture.
 #include <stdafx.h>
+#include "world_step_rate.h"
 #include <region/region.h>
 #include "hfr.h"
 #include "hfr_late_hold.h"
 #include "hfr_blend.h"
 #include "hfr_grid.h"
 #include "frame_time.h"
+#include "traffic_diag.h"
 
 #include <kernel/function.h>
 #include <kernel/write_watch.h>
@@ -973,6 +975,13 @@ namespace hfr
     void Init()
     {
         s_enabled = settings::GetBool(settings::Id::SmoothMotion);
+        // Simulation Rate (game/world_step.h) draws every step as a frame of
+        // its own: no in-between pictures.
+        if (s_enabled && game::world_step::Requested())
+        {
+            s_enabled = false;
+            fprintf(stderr, "[hfr] Smooth Motion off for this run: Frame Rate is 120 fps\n");
+        }
         if (s_enabled)
             fprintf(stderr, "[hfr] Smooth Motion (NFSMW_HFR): each world step drawn as often as the display shows pictures between two "
                             "guest vblanks, first between the last step and this one; in-between pictures leave out %s (NFSMW_HFR_SKIP), and "
@@ -1428,14 +1437,21 @@ SB_HOOK(sub_823AFC68)
 extern "C" PPC_FUNC(__imp__sub_824E9C38);
 SB_HOOK(sub_824E9C38)
 {
-    if (!s_enabled)
-        return SB_ORIGINAL(sub_824E9C38)(ctx, base);
     const uint32_t object = ctx.r3.u32;
+    if (!s_enabled)
+    {
+        SB_ORIGINAL(sub_824E9C38)(ctx, base);
+        if (game::traffic_diag::Enabled())
+            game::traffic_diag::Note(base, object);
+        return;
+    }
     Car& car = s_cars[object];
     Load(base, object + kCarMatrix, car.before);
     SB_ORIGINAL(sub_824E9C38)(ctx, base);
     Load(base, object + kCarMatrix, car.after);
     car.step = Step(base);
+    if (game::traffic_diag::Enabled())
+        game::traffic_diag::Note(base, object);
 }
 
 // A view setup: records the camera each view of the real picture used.

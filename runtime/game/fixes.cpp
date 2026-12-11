@@ -6,6 +6,8 @@
 #include <game/fe.h>
 #include <game/fixes.h>
 #include <game/fixes_rules.h>
+#include <game/frame_time.h>
+#include <game/world_step_rate.h>
 #include <region/region.h>
 
 #include <bit>
@@ -39,6 +41,7 @@ namespace
 // double and stored rounded instead. Ported from WFP (OnSimStep).
 void SimClockStepped(PPCRegister& f1)
 {
+    game::WorldStepTaken(f1.f64);
     if (!s_fixTimebug)
         return;
     static double exact = 0.0;
@@ -646,11 +649,16 @@ namespace fixes
                 }
         });
         (void)announceListener;
+        // Frame Rate's 120 fps (game/world_step.h) leaves it to the setting,
+        // as at 60: the drift is the game's own, the faster steps only bring
+        // it sooner (the 60 Hz drift of 5 hours in about 2.5).
         if (settings::GetBool(settings::Id::FixTimebug))
         {
             s_fixTimebug = true;
             fprintf(stderr, "[fixes] Timebug: on\n");
         }
+        else if (game::world_step::Active())
+            fprintf(stderr, "[fixes] Timebug: off; at 120 fps the game clock drifts about twice as soon (Fix Timebug recommended)\n");
         if (settings::GetBool(settings::Id::FixCopSpoilerDamage))
         {
             auto* map = static_cast<be<uint32_t>*>(g_memory.Translate(region::Addr(kDamageZoneMap)));

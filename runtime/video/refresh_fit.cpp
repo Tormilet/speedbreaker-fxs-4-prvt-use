@@ -8,20 +8,27 @@ namespace video
 {
     int RefreshFit::MultipleOf(double hz)
     {
+        const double scale = Scale();
         for (int m = 1; m <= kMaxMultiple; m++)
-            if (hz >= kMinHz * m && hz <= kMaxHz * m)
+            if (hz >= kMinHz * scale * m && hz <= kMaxHz * scale * m)
                 return m;
         return 0;
+    }
+
+    void RefreshFit::SetGuestHz(double hz)
+    {
+        if (hz >= 30.0 && hz <= 240.0)
+            s_guestHz.store(hz, std::memory_order_relaxed);
     }
 
     void RefreshFit::SetMultiple(int multiple)
     {
         if (multiple < 1 || multiple > kMaxMultiple)
             multiple = 1;
-        if (multiple == m_multiple && m_rate == double(multiple))
+        if (multiple == m_multiple && m_rate == double(multiple) * Scale())
             return;
         m_multiple = multiple;
-        m_rate = double(multiple);
+        m_rate = double(multiple) * Scale();
         m_lineFits = false;
         m_samples.clear();
         m_estimate = RefreshEstimate{};
@@ -54,7 +61,9 @@ namespace video
             // it: one seen more than half a refresh late (2.1 ms at 240 Hz)
             // is put on the wrong refresh, and set aside, alone; from its own
             // time every completion after it would be too.
-            const bool fromLine = m_rate > 1.0 && m_lineFits;
+            // (A multiple of 1 at Simulation Rate's 120 Hz is still the
+            // plain case: one refresh a vblank.)
+            const bool fromLine = (m_multiple == 0 ? m_rate > 1.0 : m_multiple >= 2) && m_lineFits;
             double period = m_estimate.valid || fromLine ? m_estimate.periodNs : kNominalNs / m_rate;
             int64_t n = fromLine ? std::llround((double(t) - double(m_estimate.gridNs)) / period) : std::llround(double(t - last.t) / period);
             if (n < 1)
@@ -68,8 +77,11 @@ namespace video
         while (m_samples.size() > kKeepSamples && m_samples.front().t < t - kWindowNs)
             m_samples.pop_front();
 
+        // An accepted display keeps a looser limit (MaxRmsNs: at a guest rate
+        // other than 60 Hz), so a fit at the edge doesn't drop the lock.
+        const bool held = m_estimate.valid;
         Line line = Fit(0);
-        if (!Acceptable(line, false))
+        if (!Acceptable(line, false, held))
         {
             // A new rate: the last few seconds agree with each other but not
             // with the rest. Keep only them.
@@ -86,8 +98,8 @@ namespace video
                 }
             }
         }
-        m_estimate.valid = Acceptable(line, true);
-        m_lineFits = Acceptable(line, false);
+        m_estimate.valid = Acceptable(line, true, held);
+        m_lineFits = Acceptable(line, false, held);
         m_estimate.multiple = m_multiple;
         m_estimate.samples = uint32_t(m_samples.size());
         m_estimate.rejected = line.rejected;
@@ -100,9 +112,9 @@ namespace video
         }
     }
 
-    bool RefreshFit::Acceptable(const Line& line, bool needSpan) const
+    bool RefreshFit::Acceptable(const Line& line, bool needSpan, bool held) const
     {
-        if (!line.ok || line.rmsNs > kMaxRmsNs || line.rejected > kMaxRejected * double(line.used + line.rejected))
+        if (!line.ok || line.rmsNs > MaxRmsNs(held) || line.rejected > kMaxRejected * double(line.used + line.rejected))
             return false;
         double hz = 1e9 / line.periodNs;
         return hz >= kMinHz * m_rate && hz <= kMaxHz * m_rate && (!needSpan || line.spanNs >= kMinSpanNs);

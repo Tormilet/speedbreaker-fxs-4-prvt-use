@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # Movie frames against the guest vblank (game/movie_pacing.cpp), simulated.
 #   python3 tests/movie_cadence_sim.py
+# (At 120 Hz, Frame Rate's 120 fps, game/world_step.h: a frame should show
+# for 4 vblanks; "1s" and "3s" below are then frames on 3 or fewer and on 5 or
+# more, held when one would go out 3 vblanks after the last.)
 #
 # Model (ms): frame n's swap reaches the command processor at
 # n * F + scatter[n], no sooner than 4 ms after the last one went out (D3D
@@ -27,7 +30,7 @@ SCATTER = [
 WORK_MS = 4.0
 
 
-def run(frame_ms, vblank_ms, guard_ms, frames=20000, seed=1):
+def run(frame_ms, vblank_ms, guard_ms, frames=20000, seed=1, per=2):
     rng = random.Random(seed)
     scatter = []
     while len(scatter) < frames:
@@ -42,14 +45,14 @@ def run(frame_ms, vblank_ms, guard_ms, frames=20000, seed=1):
             arrival = max(arrival, last * vblank_ms + WORK_MS)
         out = math.floor(arrival / vblank_ms) + 1
         if last is not None:
-            if guard_ms > 0 and out == last + 1 and arrival >= out * vblank_ms - guard_ms:
+            if guard_ms > 0 and out == last + per - 1 and arrival >= out * vblank_ms - guard_ms:
                 out += 1
             spans.append(out - last)
         delays.append(out * vblank_ms - ideal)
         last = out
-    ones = sum(1 for s in spans if s == 1) / len(spans)
-    threes = sum(1 for s in spans if s >= 3) / len(spans)
-    pairs = sum(1 for a, b in zip(spans, spans[1:]) if {a, b} == {1, 3})
+    ones = sum(1 for s in spans if s < per) / len(spans)
+    threes = sum(1 for s in spans if s > per) / len(spans)
+    pairs = sum(1 for a, b in zip(spans, spans[1:]) if min(a, b) < per < max(a, b))
     return ones, threes, pairs, statistics.mean(delays)
 
 
@@ -62,4 +65,17 @@ for name, fps, hz in [("29.97 fps at 60 Hz", 29.97, 60.0), ("29.97 fps at 60.16 
         r = [run(frame_ms, vblank_ms, guard, seed=s) for s in range(4)]
         ones, threes, pairs, delay = (statistics.mean(x[i] for x in r) for i in range(4))
         print(f"  guard {guard:2} ms: 1s {100 * ones:5.2f}%  3s {100 * threes:5.2f}%  1-3 pairs {pairs:6.1f} per 20000"
+              f"  out {delay:5.1f} ms after the ideal time")
+
+# 120 fps (Frame Rate, game/world_step.h): 4 vblanks a frame. movie_pacing.cpp
+# holds with the guard capped at 0.9 of a vblank (7.5 ms at 120 Hz).
+for name, fps, hz in [("29.97 fps at 120 Hz", 29.97, 120.0), ("29.97 fps at 119.88 Hz", 29.97, 119.88),
+                      ("29.97 fps at 120.3 Hz (a fast lock)", 29.97, 120.3)]:
+    frame_ms, vblank_ms = 1000.0 / fps, 1000.0 / hz
+    need = frame_ms / vblank_ms - 4
+    print(f"{name}: the rates force {100 * need if need > 0 else 0:.2f}% 5s, {-100 * need if need < 0 else 0:.2f}% 3s")
+    for guard in (0, 2, 4, 6.25, 7.5, 8):
+        r = [run(frame_ms, vblank_ms, guard, seed=s, per=4) for s in range(4)]
+        short, long_, pairs, delay = (statistics.mean(x[i] for x in r) for i in range(4))
+        print(f"  guard {guard:4} ms: 3-  {100 * short:5.2f}%  5+ {100 * long_:5.2f}%  3-5 pairs {pairs:6.1f} per 20000"
               f"  out {delay:5.1f} ms after the ideal time")

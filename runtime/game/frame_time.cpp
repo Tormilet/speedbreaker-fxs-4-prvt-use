@@ -45,8 +45,13 @@
 #include <stdafx.h>
 #include "frame_time.h"
 #include "whole_vblanks.h"
+#include "world_step.h"
+#include "world_step_rate.h"
 
 #include <kernel/function.h>
+
+#include <chrono>
+#include <cstdlib>
 #include <video/presenter.h>
 #include <video/vblank_lock.h>
 
@@ -85,11 +90,54 @@ namespace
     } s_line;  // main thread only
     game::WholeVblanks s_whole;  // main thread only
 
+    // Simulation Rate (world_step.h, world_step_rate.h): the world's step,
+    // 1/hz s; 0 keeps the console's 1/60. Read on the game's threads, after
+    // the main thread decided it at launch. With the setting on (or
+    // NFSMW_WORLD_STEP_HZ set at all, 60 too) a [worldstep] line every 10 s
+    // of game time.
+    double StepHz()
+    {
+        static const double hz = game::world_step::Hz();
+        return hz;
+    }
+    bool StepLog()
+    {
+        static const bool on = game::world_step::Active() || game::world_step::Diagnostic();
+        return on;
+    }
+    game::world_step::Window s_stepWindow;  // main thread only
+    game::world_step::SlowMotion s_slowMotion;  // main thread only
+    double s_stepLength = 0;  // the stepper's step, as built (WorldStepLength)
+    double s_stepWindowStartMs = -1;
+    // The steps a frame may run: the runner's cap.
+    uint32_t StepCap()
+    {
+        return StepHz() > 0 ? game::world_step::StepCap(StepHz()) : 6;
+    }
+    // The front end's and the memory card screens' ticks (FrontEndTicks,
+    // MemcardTicks): the part of a tick each frame cut off, carried.
+    double s_frontEndCarry = 0, s_memcardCarry = 0;
+
     // Whole vblanks are game time only at the lock's rates: NFSMW_VBLANK_HZ
     // far from 60 keeps game time as measured, in the stepper too.
     bool NearSixty(double vblankMs)
     {
         return vblankMs >= 1000.0 / video::RefreshFit::kMaxHz && vblankMs <= 1000.0 / video::RefreshFit::kMinHz;
+    }
+
+    // The game time a guest vblank stands for, ms (0: frames keep their
+    // measured time): 1/60 s near 60 Hz, as on the console; with the world
+    // step at 1/hz s (NFSMW_WORLD_STEP_HZ) and the guest vblank at about that
+    // rate too (NFSMW_VBLANK_HZ=<hz>: 120 fps, path B's stage 2), one step.
+    double NominalVblankMs(double vblankMs)
+    {
+        if (StepHz() > 60)
+        {
+            const double stepMs = 1000.0 / StepHz();
+            if (std::abs(vblankMs - stepMs) <= stepMs * 0.025)  // the lock's 2.5%, as near 60
+                return stepMs;
+        }
+        return NearSixty(vblankMs) ? 1000.0 / 60.0 : 0.0;
     }
 }
 
@@ -110,6 +158,44 @@ namespace game
     {
         return double(s_frameTime.load(std::memory_order_relaxed)) / 65536.0;
     }
+
+    void WorldStepTaken(double dt)
+    {
+        if (!StepLog())
+            return;
+        s_stepWindow.Add(dt);
+        // Each stretch of slow motion, timed in game time (world_step.h).
+        game::world_step::SlowMotion::Summary done;
+        if (s_stepLength > 0 && s_slowMotion.Feed(dt / s_stepLength, s_stepLength, done) && done.seconds >= 0.1)
+            fprintf(stderr,
+                "[worldstep] slow motion: %.3f s of game time (%llu steps), scale down to %.3f in %.3f s, back up in "
+                "%.3f s, %.3f s of sim time\n",
+                done.seconds, (unsigned long long)done.steps, done.minScale, done.rampIn, done.rampOut, done.simSeconds);
+    }
+}
+
+namespace
+{
+    // The [worldstep] line, at a frame's start: the last 10 s of game time.
+    void LogWorldSteps()
+    {
+        if (!StepLog())
+            return;
+        const double now = game::FrameClockMs();
+        if (s_stepWindowStartMs < 0)
+            s_stepWindowStartMs = now;
+        const double seconds = (now - s_stepWindowStartMs) / 1000.0;
+        if (seconds < 10.0)
+            return;
+        const auto& w = s_stepWindow;
+        if (w.steps)
+            fprintf(stderr, "[worldstep] %.1f s: %llu steps (%.1f/s), sim time x%.4f, step %.6f-%.6f s\n", seconds,
+                (unsigned long long)w.steps, w.StepsPerSecond(seconds), w.Speed(seconds), w.minDt, w.maxDt);
+        else
+            fprintf(stderr, "[worldstep] %.1f s: no world steps\n", seconds);
+        s_stepWindow = {};
+        s_stepWindowStartMs = now;
+    }
 }
 
 // GameFrameTime, before `bl 0x823AFE20` at 0x823B0148 in the main loop: r3 is
@@ -127,6 +213,7 @@ void GameFrameTime(PPCRegister& r3)
             s_frameTime.store(ms, std::memory_order_relaxed);
         }
     } addToClock{ r3 };
+    LogWorldSteps();
     static uint64_t last = 0;
     uint64_t now = video::GuestVblanks(), vblanks = now - last;
     last = now;
@@ -144,7 +231,8 @@ void GameFrameTime(PPCRegister& r3)
     if (!s_enabled)
         return;
     double refreshMs = video::GuestVblank().PeriodNs() / 1e6;
-    if (!NearSixty(refreshMs))
+    const double nominalMs = NominalVblankMs(refreshMs);
+    if (nominalMs <= 0)
     {
         s_whole.Reset();
         return;
@@ -154,7 +242,7 @@ void GameFrameTime(PPCRegister& r3)
     uint64_t given = s_whole.Give(measuredMs, vblanks, refreshMs * divider);
     if (!given)
         return;
-    r3.u64 = uint32_t(std::llround(double(given * divider) * (1000.0 / 60.0) * 65536.0));
+    r3.u64 = uint32_t(std::llround(double(given * divider) * nominalMs * 65536.0));
     s_snapped.fetch_add(1, std::memory_order_relaxed);
     s_line.snapped = true;
     s_line.given = given;
@@ -164,10 +252,10 @@ void GameFrameTime(PPCRegister& r3)
 // the elapsed time in steps (f9 the remainder it joins).
 void WorldStepTime(PPCRegister& f10)
 {
-    if (!s_enabled || !NearSixty(video::GuestVblank().PeriodNs() / 1e6))
+    if (!s_enabled || NominalVblankMs(video::GuestVblank().PeriodNs() / 1e6) <= 0)
         return;
     double k = std::round(f10.f64);
-    if (k >= 1 && k <= 6 && std::abs(f10.f64 - k) <= 0.05)
+    if (k >= 1 && k <= StepCap() && std::abs(f10.f64 - k) <= 0.05)
         f10.f64 = k;
 }
 
@@ -180,4 +268,153 @@ void WorldSteps(PPCRegister& r30)
         s_noStep.fetch_add(1, std::memory_order_relaxed);
     else if (r30.u32 >= 2)
         s_multiStep.fetch_add(1, std::memory_order_relaxed);
+}
+
+// WorldStepLength, before `stfs f13,0x20(r31)` at 0x823A1A98 in the stepper's
+// constructor (sub_823A1A40, from Sim::Init at boot): f13 is the step, 1/60 s.
+// Simulation Rate (world_step.h) sets it; the world copies it later.
+void WorldStepLength(PPCRegister& f13)
+{
+    if (StepHz() > 0)
+        f13.f64 = double(float(1.0 / StepHz()));
+    s_stepLength = double(float(f13.f64));
+    if (StepLog())
+        fprintf(stderr, "[worldstep] stepper built: step %.6f s\n", f13.f64);
+}
+
+// WorldStepCap, after `li r11,6` at 0x823A20FC in the step runner
+// (sub_823A20C0): r11 is the most steps a frame runs, 0.1 s of 1/60 s steps.
+// Scaled to the step (with the debug flag at [0x82A2CB61] the runner takes 1
+// and skips this).
+void WorldStepCap(PPCRegister& r11)
+{
+    if (StepHz() > 0)
+        r11.u64 = StepCap();
+}
+
+// RealTimeFramesAtLeastOne, before `li r8,1` at 0x823C6724 in AdvanceRealTime
+// (0x823C66C8): a frame that adds no whole 1/60 s to the real-time frame
+// counter [0x828FD86C] (animated textures, shader time, the streamer) adds 1
+// anyway, so above 60 fps it runs fast (2x at 120). With the world step
+// shorter than 1/60 s (Simulation Rate over 60) it adds 0, the time kept for
+// the next frame (true: past the li); as FusionFix on the PC.
+bool RealTimeFramesAtLeastOne()
+{
+    return StepHz() > 60;
+}
+
+// The frames AdvanceRealTime counts, as the console's RealTimeFrames would
+// (at least 1 a frame): RealTimeFramesShadow, before `add r10,r10,r8` at
+// 0x823C673C, r8 the frames it adds (0 at a frame under 1/60 s with
+// Simulation Rate over 60, see above).
+namespace
+{
+    std::atomic<uint32_t> s_shadowFrames{ 0 };
+}
+
+void RealTimeFramesShadow(PPCRegister& r8)
+{
+    s_shadowFrames.fetch_add(std::max<uint32_t>(r8.u32, 1), std::memory_order_relaxed);
+}
+
+// The particles' per-frame gate: the dynamic vertex buffer manager at
+// 0x82909730 fills the emitters' particles once a RealTimeFrames value (+0x58
+// keeps the value filled for: sub_8243B0B0 from the emitter render
+// sub_8222ADC0, which then draws them, and the ends sub_8243B100,
+// sub_82447450 and the render's own at 0x8222B0A4). With Simulation Rate over
+// 60, RealTimeFrames counts real 1/60 s, so every other frame at 120 found its
+// value filled already and drew no particles: smoke, dust and sparks flickered
+// (2026-12-09, test6: the main menu's and the start's tyre smoke). The gate
+// keys on the frames counted as at 60 instead: each frame fills its own.
+// ParticleGateFrame{R9,R10}, after each of the four `lwz rN,-0x2794(...)` of
+// RealTimeFrames there (0x8243B0C8 r9; 0x8243B110, 0x82447460, 0x8222B0B4 r10).
+void ParticleGateFrameR9(PPCRegister& r9)
+{
+    if (StepHz() > 60)
+        r9.u64 = s_shadowFrames.load(std::memory_order_relaxed);
+}
+
+void ParticleGateFrameR10(PPCRegister& r10)
+{
+    if (StepHz() > 60)
+        r10.u64 = s_shadowFrames.load(std::memory_order_relaxed);
+}
+
+// The sky dome's turn (the overcast and reflected cloud layers; sub_824465B0,
+// the Xbox 360's StuffSkyLayer): each call turns a 16-bit angle at 0x82C5E714
+// by the frame's time (0x82A2CD28) times 300, cut to a whole unit
+// (`fctidz`): 5 units a 1/60 s frame, 300 a second. At 1/120 s it was 2.5,
+// cut to 2: the clouds turned 240 a second, a fifth slower (2026-12-10: the
+// player saw the clouds slower at 120). SkyTurnStep, before `subf r4,r7,r10`
+// at 0x82446758 (r7 the units, as -n in 16 bits; f9 the frame's time): with
+// Simulation Rate over 60, the console's 5 a 1/60 s, the fraction carried to
+// the next call. The decomp's SkyRender.cpp (dbalatoni13/nfsmw, GameCube):
+// `matAng += (unsigned short)(time * MoveCloudsStep)`, MoveCloudsStep 300.
+namespace
+{
+    constexpr double kSkyUnitsPerConsoleFrame = 5.0;  // trunc(300 / 60)
+    double s_skyCarry = 0.0;                          // the render thread's
+}
+
+namespace
+{
+    // NFSMW_SKY_LOG=1 (DIAGNOSTIC): how far the dome turns a second, at 60
+    // and at 120, every 10 s.
+    void NoteSkyTurn(uint32_t units, double frameTime)
+    {
+        static const bool on = [] {
+            const char* v = std::getenv("NFSMW_SKY_LOG");
+            return v && *v && *v != '0';
+        }();
+        if (!on)
+            return;
+        static uint64_t calls = 0, total = 0;
+        static double time = 0;
+        static auto start = std::chrono::steady_clock::now();
+        calls++;
+        total += units;
+        time += frameTime;
+        const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        if (secs >= 10.0)
+        {
+            fprintf(stderr,
+                "[sky] %.1f s: the dome turned %llu units in %llu calls (%.1f units a second of real time, %.2f a call; the console: 300 a second a layer)\n",
+                secs, (unsigned long long)total, (unsigned long long)calls, total / secs, calls ? double(total) / calls : 0.0);
+            calls = total = 0;
+            time = 0;
+            start = std::chrono::steady_clock::now();
+        }
+    }
+}
+
+void SkyTurnStep(PPCRegister& r7, PPCRegister& f9)
+{
+    if (StepHz() > 60 && f9.f64 > 0.0 && f9.f64 <= 0.25)
+    {
+        const double units = game::world_step::CarryTicks(kSkyUnitsPerConsoleFrame * f9.f64 * 60.0, s_skyCarry);
+        r7.u64 = uint16_t(-int32_t(units));
+    }
+    NoteSkyTurn(uint16_t(-int32_t(r7.u32)), f9.f64);
+}
+
+// FrontEndTicks, before `fctiwz f13,f0` at 0x82284B50 (sub_82284AE0, from the
+// front end's service sub_82285F60 each frame): f0 is the frame's time
+// ([0x82A39660], s) times 1200, the front end's (menus, HUD animations) ticks,
+// cut to whole ones. At 120 Hz that's 10 exactly; at 144 it would be 8 of
+// 8.33, 4% slow. With Simulation Rate on, the cut part is carried to the next
+// frame (world_step.h's CarryTicks; FusionFix's FrontEndTime on the PC).
+void FrontEndTicks(PPCRegister& f0)
+{
+    if (StepHz() > 0)
+        f0.f64 = game::world_step::CarryTicks(f0.f64, s_frontEndCarry);
+}
+
+// MemcardTicks, before `fctiwz f13,f0` at 0x82285F98 in the same service: f0
+// is the frame's time times 1000, the memory card screens' ticks. 16 of 16.67
+// at 60 (as on the console: left so), 8 of 8.33 at 120; carried with
+// Simulation Rate on.
+void MemcardTicks(PPCRegister& f0)
+{
+    if (StepHz() > 0)
+        f0.f64 = game::world_step::CarryTicks(f0.f64, s_memcardCarry);
 }
