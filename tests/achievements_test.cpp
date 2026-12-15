@@ -175,6 +175,34 @@ namespace
         CHECK(achievements::BeatenFromBin(-1) == 0);
     }
 
+    void TestCareerSync()
+    {
+        achievements::CareerSync sync;
+        CHECK(!sync.Observe(7));
+        CHECK(sync.Observe(7));
+        CHECK(!sync.Observe(7));
+        sync.Hold(7);  // Reset while the same career is active.
+        CHECK(!sync.Observe(7));
+        CHECK(!sync.Observe(-1));
+        CHECK(!sync.Observe(7));
+        CHECK(!sync.Observe(7));
+        CHECK(!sync.Observe(6));
+        CHECK(!sync.Observe(7));
+        CHECK(!sync.Observe(7));
+        sync = {};  // The game accepted a profile with the same spot.
+        CHECK(!sync.Observe(7));
+        CHECK(!sync.Observe(0));
+        CHECK(!sync.Observe(7));
+        CHECK(sync.Observe(7));
+        CHECK(!sync.Observe(7));
+        CHECK(!sync.Observe(6));
+        CHECK(sync.Observe(6));
+        CHECK(!sync.Observe(5));
+        sync.Hold(5);  // Reset between two polls.
+        CHECK(!sync.Observe(5));
+        CHECK(!sync.Observe(5));
+    }
+
     void TestStore()
     {
         std::vector<achievements::Unlock> u = { { 1, 1765300000 }, { 15, 1765400000 } };
@@ -250,6 +278,7 @@ int main()
     TestLocales();
     TestResource();
     TestBin();
+    TestCareerSync();
     TestStore();
     TestChime();
     TestRealFile();

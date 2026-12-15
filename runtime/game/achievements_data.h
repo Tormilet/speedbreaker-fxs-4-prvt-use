@@ -210,6 +210,39 @@ namespace achievements
         return std::min(15 - bin, 14);
     }
 
+    // Two consecutive polls must agree. Keep the last confirmed spot
+    // through unavailable or transient values. A successful profile load
+    // starts a fresh observation even at the same Blacklist spot.
+    class CareerSync
+    {
+        int confirmed = -1;
+        int candidate = -1;
+
+    public:
+        void Hold(int bin)
+        {
+            candidate = -1;
+            if (bin >= 1 && bin <= 15)
+                confirmed = bin;
+        }
+
+        bool Observe(int bin)
+        {
+            if (bin < 1 || bin > 15 || bin == confirmed)
+            {
+                candidate = -1;
+                return false;
+            }
+            if (candidate != bin)
+            {
+                candidate = bin;
+                return false;
+            }
+            Hold(bin);
+            return true;
+        }
+    };
+
     // achievements.txt: one "<id> <unix seconds>" line per unlocked
     // achievement; '#' starts a comment. Unknown or repeated ids are kept
     // as they are read (the first time wins).

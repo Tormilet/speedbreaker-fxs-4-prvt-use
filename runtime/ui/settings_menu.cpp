@@ -1001,8 +1001,8 @@ namespace ui
                 achievements::UnlockedScore(), total);
             if (s_describedAchReset)
             {
-                ImGui::TextWrapped("Forgets every achievement unlocked, so a new career earns them again. Your saves and "
-                                   "careers aren't touched.");
+                ImGui::TextWrapped("Clears achievements and keeps your saves. With Sync from Career on, loading a profile "
+                                   "can restore achievements.");
                 if (SDL_GetTicks() < s_achResetArmedUntil)
                 {
                     PushAccentText();

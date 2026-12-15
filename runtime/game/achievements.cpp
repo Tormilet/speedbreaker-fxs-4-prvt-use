@@ -10,12 +10,26 @@
 #include <user/paths.h>
 #include <user/settings.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <deque>
 #include <fstream>
 #include <iterator>
 #include <mutex>
+
+namespace
+{
+    // One bit is enough. Poll only the latest active profile on the UI thread.
+    std::atomic<bool> s_profileLoaded{ false };
+}
+
+// The game's successful player 0 load path, after the profile was accepted.
+// Directory enumeration, opening a file and failed reads must not trigger this.
+void AchievementProfileLoaded()
+{
+    s_profileLoaded.store(true, std::memory_order_release);
+}
 
 namespace achievements
 {
@@ -30,9 +44,7 @@ namespace achievements
         std::vector<Unlock> s_unlocks;
         std::deque<uint16_t> s_notifications;
 
-        // The career sync: the bin read last, how many polls in a row it
-        // held, when it was last read.
-        int s_lastBin = -1, s_binPolls = 0;
+        CareerSync s_sync;  // UI thread only
         std::chrono::steady_clock::time_point s_nextPoll{};
 
         std::filesystem::path StorePath()
@@ -155,20 +167,16 @@ namespace achievements
         if (now < s_nextPoll)
             return;
         s_nextPoll = now + std::chrono::milliseconds(500);
-        if (!settings::GetBool(settings::Id::AchievementSync))
-        {
-            s_lastBin = -1;
+        const bool loaded = s_profileLoaded.exchange(false, std::memory_order_acquire);
+        const bool enabled = settings::GetBool(settings::Id::AchievementSync);
+        if (loaded || !enabled)
+            s_sync = {};
+        if (loaded)
+            fprintf(stderr, "[achievements] player 0 profile loaded (career sync %s)\n", enabled ? "on" : "off");
+        if (!enabled)
             return;
-        }
-        // The same spot on two polls in a row: not a profile half loaded.
         const int bin = ReadBin();
-        if (bin != s_lastBin)
-        {
-            s_lastBin = bin;
-            s_binPolls = 1;
-            return;
-        }
-        if (++s_binPolls != 2)
+        if (!s_sync.Observe(bin))
             return;
         const int beaten = BeatenFromBin(bin);
         if (beaten <= 0)
@@ -235,9 +243,10 @@ namespace achievements
         fprintf(stderr, "[achievements] reset: %zu forgotten\n", s_unlocks.size());
         s_unlocks.clear();
         s_notifications.clear();
-        // The career loaded now would earn them straight back: the sync
-        // waits for the spot to change (another career, a rival beaten).
-        s_binPolls = 3;
+        // Forget any load pending before Reset. Wait for another successful
+        // load or a new stable spot before importing the career again.
+        s_profileLoaded.exchange(false, std::memory_order_acquire);
+        s_sync.Hold(ReadBin());
         SaveLocked();
     }
 
