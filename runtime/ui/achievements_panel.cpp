@@ -27,7 +27,7 @@ namespace ui
     {
         constexpr const char* kPopup = "achievements";
         bool s_openRequested = false;
-        int s_focusIndex = -1;  // a pending focus target; navigation wraps at either end
+        bool s_focusFirst = false;
         uint32_t s_cursor = 0;  // the achievement under the cursor (its id); 0: none
 
         std::string When(int64_t time)
@@ -57,7 +57,7 @@ namespace ui
     {
         s_openRequested = false;
         s_cursor = 0;
-        s_focusIndex = -1;
+        s_focusFirst = false;
     }
 
     bool DrawAchievementsPanel()
@@ -65,7 +65,7 @@ namespace ui
         if (s_openRequested)
         {
             s_openRequested = false;
-            s_focusIndex = 0;
+            s_focusFirst = true;
             s_cursor = 0;
             ImGui::OpenPopup(kPopup);
         }
@@ -110,38 +110,29 @@ namespace ui
         const float icon = 34.0f * s;
         if (ImGui::BeginChild("list", ImVec2(0, -footer), ImGuiChildFlags_NavFlattened))
         {
+            // Let the scrolling child loop its own navigation, including D-pad repeats.
+            ImGui::NavMoveRequestTryWrapping(ImGui::GetCurrentWindow(), ImGuiNavMoveFlags_LoopY);
             ImDrawList* draw = ImGui::GetWindowDrawList();
             const float valueWidth = ImGui::CalcTextSize("350G").x;
-            for (int index = 0; index < int(all.size()); ++index)
+            uint32_t hovered = 0;
+            for (const achievements::Achievement& a : all)
             {
-                const achievements::Achievement& a = all[size_t(index)];
                 const bool got = achievements::IsUnlocked(a.id);
                 ImGui::PushID(int(a.id));
-                const bool focusThis = s_focusIndex == index;
-                if (focusThis)
+                if (s_focusFirst)
                     ImGui::SetKeyboardFocusHere();
                 const ImVec2 pos = ImGui::GetCursorScreenPos();
                 ImGui::Selectable("##row", false, ImGuiSelectableFlags_None, ImVec2(0, rowHeight));
-                if (focusThis)
+                if (s_focusFirst)
                 {
                     ImGui::SetItemDefaultFocus();
-                    ImGui::SetScrollHereY(0.5f);  // keep the wrapped-to row in view
-                    s_focusIndex = -1;
+                    ImGui::SetScrollHereY(0.5f);
+                    s_focusFirst = false;
                 }
-                const bool focused = ImGui::IsItemFocused();
-                if (focused || ImGui::IsItemHovered())
+                if (ImGui::IsItemFocused())
                     s_cursor = a.id;
-                // ImGui stops at the ends of a child list. Make the achievement
-                // list cyclic: at either boundary, carry focus (and scroll) to
-                // the opposite row rather than leaving the cursor stranded.
-                const bool down = ImGui::IsKeyPressed(ImGuiKey_GamepadDpadDown, false)
-                    || ImGui::IsKeyPressed(ImGuiKey_DownArrow, false);
-                const bool up = ImGui::IsKeyPressed(ImGuiKey_GamepadDpadUp, false)
-                    || ImGui::IsKeyPressed(ImGuiKey_UpArrow, false);
-                if (focused && down && index == int(all.size()) - 1 && !all.empty())
-                    s_focusIndex = 0;
-                else if (focused && up && index == 0 && !all.empty())
-                    s_focusIndex = int(all.size()) - 1;
+                if (ImGui::IsItemHovered())
+                    hovered = a.id;
                 const float mid = (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f;
                 const ImVec2 i0(pos.x + kSpaceS * s, mid - icon * 0.5f), i1(i0.x + icon, i0.y + icon);
                 if (ImTextureData* tex = AchievementIcon(a.imageId))
@@ -160,6 +151,9 @@ namespace ui
                     got ? ImGui::GetColorU32(ImGuiCol_PlotLines) : ImGui::GetColorU32(ImGuiCol_TextDisabled), value.c_str());
                 ImGui::PopID();
             }
+            // The description follows the mouse even above the focused row.
+            if (hovered)
+                s_cursor = hovered;
         }
         ImGui::EndChild();
 
