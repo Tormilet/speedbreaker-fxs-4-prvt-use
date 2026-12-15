@@ -37,7 +37,7 @@ namespace achievements
     // for player `userIndex`.
     void WriteFromGame(uint32_t userIndex, uint32_t id);
 
-    // Main thread, every frame (ui::BeginFrame): the career sync.
+    // Main thread, every frame (ui::BeginFrame): pending saves and career sync.
     void Tick();
 
     // The SPA (empty without one: no achievements shown).

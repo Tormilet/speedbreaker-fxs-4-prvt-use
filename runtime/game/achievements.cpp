@@ -17,6 +17,7 @@
 #include <fstream>
 #include <iterator>
 #include <mutex>
+#include <optional>
 
 namespace
 {
@@ -43,6 +44,7 @@ namespace achievements
         Spa s_spa;  // set once by Load, then read-only
         std::vector<Unlock> s_unlocks;
         std::deque<uint16_t> s_notifications;
+        std::optional<std::chrono::steady_clock::time_point> s_retryAt;  // under s_mutex
 
         CareerSync s_sync;  // UI thread only
         std::chrono::steady_clock::time_point s_nextPoll{};
@@ -60,18 +62,29 @@ namespace achievements
         // Under s_mutex.
         void SaveLocked()
         {
-            const std::filesystem::path target = StorePath(), temp = target.string() + ".tmp";
+            const auto target = StorePath();
+            auto temp = target;
+            temp += ".tmp";
             std::error_code ec;
             std::filesystem::create_directories(target.parent_path(), ec);
             const std::string text = FormatStore(s_unlocks);
             std::FILE* f = platform::OpenStdioFile(temp, "wb");
-            bool ok = f && std::fwrite(text.data(), 1, text.size(), f) == text.size();
+            const bool opened = f != nullptr;
+            bool ok = opened && std::fwrite(text.data(), 1, text.size(), f) == text.size();
             if (f && std::fclose(f) != 0)
                 ok = false;
             if (ok && platform::AtomicReplace(temp, target) == 0)
+            {
+                if (s_retryAt)
+                    fprintf(stderr, "[achievements] saved pending changes\n");
+                s_retryAt.reset();
                 return;
-            fprintf(stderr, "[achievements] couldn't save %s\n", target.string().c_str());
-            platform::RemoveFile(temp);
+            }
+            if (opened)
+                platform::RemoveFile(temp);
+            if (!s_retryAt)
+                fprintf(stderr, "[achievements] couldn't save achievements.txt, will retry\n");
+            s_retryAt = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         }
 
         // Under s_mutex: true when it was new.
@@ -156,17 +169,28 @@ namespace achievements
             SaveLocked();
         }
         else
+        {
             fprintf(stderr, "[achievements] game wrote %u again (already unlocked)\n", id);
+            if (s_retryAt)
+                SaveLocked();
+        }
     }
 
     void Tick()
     {
-        if (s_spa.achievements.empty())
-            return;
         const auto now = std::chrono::steady_clock::now();
         if (now < s_nextPoll)
             return;
         s_nextPoll = now + std::chrono::milliseconds(500);
+        // Retry the latest list, including any Reset since the failure.
+        // Saving game awards must also work with career imports disabled.
+        {
+            std::lock_guard lock(s_mutex);
+            if (s_retryAt && now >= *s_retryAt)
+                SaveLocked();
+        }
+        if (s_spa.achievements.empty())
+            return;
         const bool loaded = s_profileLoaded.exchange(false, std::memory_order_acquire);
         const bool enabled = settings::GetBool(settings::Id::AchievementSync);
         if (loaded || !enabled)
