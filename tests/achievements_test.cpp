@@ -37,7 +37,7 @@ namespace
     void Put32(std::vector<uint8_t>& v, uint32_t x) { Put16(v, uint16_t(x >> 16)); Put16(v, uint16_t(x)); }
     void Put64(std::vector<uint8_t>& v, uint64_t x) { Put32(v, uint32_t(x >> 32)); Put32(v, uint32_t(x)); }
 
-    // An XDBF with two achievements, their English strings and one image.
+    // An XDBF with two achievements, English and partial French strings and one image.
     std::vector<uint8_t> MakeSpa()
     {
         std::vector<uint8_t> xach = { 'X', 'A', 'C', 'H' };
@@ -62,12 +62,19 @@ namespace
             Put16(xstr, id); Put16(xstr, uint16_t(s.size()));
             xstr.insert(xstr.end(), s.begin(), s.end());
         }
+        std::vector<uint8_t> french = { 'X', 'S', 'T', 'R' };
+        Put32(french, 1); Put32(french, 0); Put16(french, 3);
+        Put16(french, 10); Put16(french, 2);
+        french.insert(french.end(), { 0xC3, 0x89 });  // É
+        Put16(french, 11); Put16(french, 0);  // empty
+        Put16(french, 20); Put16(french, 9);  // truncated
+
         const std::vector<uint8_t> png = { 0x89, 'P', 'N', 'G', 1, 2, 3 };
 
         struct E { uint16_t ns; uint64_t id; const std::vector<uint8_t>* data; };
-        const E entries[] = { { 1, achievements::kXach, &xach }, { 3, 1, &xstr }, { 2, 7, &png } };
+        const E entries[] = { { 1, achievements::kXach, &xach }, { 3, 1, &xstr }, { 3, 4, &french }, { 2, 7, &png } };
         std::vector<uint8_t> f = { 'X', 'D', 'B', 'F' };
-        Put32(f, 0x10000); Put32(f, 4); Put32(f, 3); Put32(f, 2); Put32(f, 0);  // table room for 4, 2 free slots
+        Put32(f, 0x10000); Put32(f, 4); Put32(f, 4); Put32(f, 2); Put32(f, 0);  // table room for 4, 2 free slots
         std::vector<uint8_t> data;
         for (const E& e : entries)
         {
@@ -108,6 +115,33 @@ namespace
         bad.resize(bad.size() - 3);  // the PNG's last bytes
         auto cut = achievements::ParseSpa(bad);
         CHECK(cut && cut->Image(7).empty() && cut->achievements.size() == 2);
+    }
+
+    void TestLocales()
+    {
+        using namespace achievements;
+        CHECK(SpaLocale(0) == 1 && SpaLocale(1) == 4 && SpaLocale(2) == 3);
+        CHECK(SpaLocale(3) == 6 && SpaLocale(4) == 5);
+        for (int id : { 5, 6, 7, 12, 13, -1 })
+            CHECK(SpaLocale(id) == kEnglish);
+
+        auto f = MakeSpa();
+        auto fr = ParseSpa(f, 1);
+        CHECK(fr && fr->Find(1) && fr->Find(2));
+        if (!fr || !fr->Find(1) || !fr->Find(2))
+            return;
+        const auto* one = fr->Find(1);
+        CHECK(one->name == "\xC3\x89" && one->unlocked == "Done one." && one->locked == "Do one.");
+        CHECK(one->gamerscore == 10 && one->imageId == 7 && fr->Image(7).size() == 7);
+        CHECK(fr->Find(2)->name == "Defeat Two");
+        auto de = ParseSpa(f, 2);
+        CHECK(de && de->Find(1) && de->Find(1)->name == "Defeat One");
+
+        f[24 + 18 + 1] = 0;  // hide the English entry
+        fr = ParseSpa(f, 1);
+        CHECK(fr && fr->Find(1) && fr->Find(1)->name == "\xC3\x89" && fr->Find(1)->locked.empty());
+        de = ParseSpa(f, 2);
+        CHECK(de && de->Find(1) && de->Find(1)->name.empty());
     }
 
     void TestResource()
@@ -213,6 +247,7 @@ namespace
 int main()
 {
     TestParse();
+    TestLocales();
     TestResource();
     TestBin();
     TestStore();

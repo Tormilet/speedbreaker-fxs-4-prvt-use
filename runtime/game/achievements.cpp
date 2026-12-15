@@ -1,6 +1,7 @@
 // SpeedBreaker runtime. GPL-3.0-or-later (see COPYING). See achievements.h.
 #include <stdafx.h>
 #include "achievements.h"
+#include "language.h"
 
 #include <kernel/memory.h>
 #include <platform/file_io.h>
@@ -102,7 +103,7 @@ namespace achievements
         if (auto r = FindSpaResource(resourceInfo, kTitleName, startsXdbf); r && r->size >= 24)
         {
             const auto* p = static_cast<const uint8_t*>(g_memory.Translate(r->address));
-            if (auto spa = ParseSpa(std::span<const uint8_t>(p, r->size)))
+            if (auto spa = ParseSpa(std::span<const uint8_t>(p, r->size), game::language::LaunchLanguage()))
                 s_spa = std::move(*spa);
         }
         int score = 0;

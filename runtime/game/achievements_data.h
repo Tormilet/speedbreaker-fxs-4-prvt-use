@@ -65,10 +65,24 @@ namespace achievements
     inline constexpr uint64_t kXach = 0x58414348;  // 'XACH'
     inline constexpr uint64_t kEnglish = 1;        // XDBF locale 1
 
-    // The SPA's achievements with their English strings, and their icons.
+    // Game indices (game/language.h) and XSTR ids differ. Only select
+    // languages present in both the game menu and the USA SPA.
+    constexpr uint64_t SpaLocale(int32_t gameLanguage)
+    {
+        switch (gameLanguage)
+        {
+        case 1: return 4;  // French
+        case 2: return 3;  // German
+        case 3: return 6;  // Italian
+        case 4: return 5;  // Spanish
+        default: return kEnglish;
+        }
+    }
+
+    // The SPA's achievements with their localized strings and icons.
     // Nothing (std::nullopt) for data that isn't an XDBF with an XACH
     // section; an entry's out-of-range string is left empty.
-    inline std::optional<Spa> ParseSpa(std::span<const uint8_t> file)
+    inline std::optional<Spa> ParseSpa(std::span<const uint8_t> file, int32_t gameLanguage = 0)
     {
         using namespace detail;
         if (file.size() < 24 || std::memcmp(file.data(), "XDBF", 4) != 0)
@@ -96,9 +110,13 @@ namespace achievements
         };
 
         // XSTR: 'XSTR', version, size, u16 count, then (u16 id, u16 length, UTF-8).
-        std::vector<std::pair<uint16_t, std::string>> strings;
-        if (auto s = entry(kXdbfStringTable, kEnglish); s.size() >= 14 && std::memcmp(s.data(), "XSTR", 4) == 0)
-        {
+        // Search the selected table first, then English for each missing
+        // string. If neither has the string, keep the field empty.
+        std::vector<std::pair<uint16_t, std::string_view>> strings;
+        auto addTable = [&](uint64_t id) {
+            auto s = entry(kXdbfStringTable, id);
+            if (s.size() < 14 || std::memcmp(s.data(), "XSTR", 4) != 0)
+                return;
             const uint16_t n = Be16(&s[12]);
             size_t p = 14;
             for (uint16_t i = 0; i < n && p + 4 <= s.size(); i++)
@@ -106,14 +124,20 @@ namespace achievements
                 const uint16_t sid = Be16(&s[p]), length = Be16(&s[p + 2]);
                 if (p + 4 + length > s.size())
                     break;
-                strings.emplace_back(sid, std::string(reinterpret_cast<const char*>(&s[p + 4]), length));
+                if (length)
+                    strings.emplace_back(sid, std::string_view(reinterpret_cast<const char*>(s.data() + p + 4), length));
                 p += 4 + length;
             }
-        }
+        };
+        const uint64_t locale = SpaLocale(gameLanguage);
+        if (locale != kEnglish)
+            addTable(locale);
+        addTable(kEnglish);
+
         auto text = [&](uint16_t sid) -> std::string {
             for (const auto& [i, str] : strings)
                 if (i == sid)
-                    return str;
+                    return std::string(str);
             return {};
         };
 
