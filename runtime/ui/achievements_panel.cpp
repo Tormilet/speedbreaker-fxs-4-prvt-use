@@ -27,7 +27,7 @@ namespace ui
     {
         constexpr const char* kPopup = "achievements";
         bool s_openRequested = false;
-        bool s_focusFirst = false;
+        int s_focusIndex = -1;  // a pending focus target; navigation wraps at either end
         uint32_t s_cursor = 0;  // the achievement under the cursor (its id); 0: none
 
         std::string When(int64_t time)
@@ -57,6 +57,7 @@ namespace ui
     {
         s_openRequested = false;
         s_cursor = 0;
+        s_focusIndex = -1;
     }
 
     bool DrawAchievementsPanel()
@@ -64,7 +65,7 @@ namespace ui
         if (s_openRequested)
         {
             s_openRequested = false;
-            s_focusFirst = true;
+            s_focusIndex = 0;
             s_cursor = 0;
             ImGui::OpenPopup(kPopup);
         }
@@ -111,21 +112,36 @@ namespace ui
         {
             ImDrawList* draw = ImGui::GetWindowDrawList();
             const float valueWidth = ImGui::CalcTextSize("350G").x;
-            for (const achievements::Achievement& a : all)
+            for (int index = 0; index < int(all.size()); ++index)
             {
+                const achievements::Achievement& a = all[size_t(index)];
                 const bool got = achievements::IsUnlocked(a.id);
                 ImGui::PushID(int(a.id));
-                if (s_focusFirst)
+                const bool focusThis = s_focusIndex == index;
+                if (focusThis)
                     ImGui::SetKeyboardFocusHere();
                 const ImVec2 pos = ImGui::GetCursorScreenPos();
                 ImGui::Selectable("##row", false, ImGuiSelectableFlags_None, ImVec2(0, rowHeight));
-                if (s_focusFirst)
+                if (focusThis)
                 {
                     ImGui::SetItemDefaultFocus();
-                    s_focusFirst = false;
+                    ImGui::SetScrollHereY(0.5f);  // keep the wrapped-to row in view
+                    s_focusIndex = -1;
                 }
-                if (ImGui::IsItemFocused() || ImGui::IsItemHovered())
+                const bool focused = ImGui::IsItemFocused();
+                if (focused || ImGui::IsItemHovered())
                     s_cursor = a.id;
+                // ImGui stops at the ends of a child list. Make the achievement
+                // list cyclic: at either boundary, carry focus (and scroll) to
+                // the opposite row rather than leaving the cursor stranded.
+                const bool down = ImGui::IsKeyPressed(ImGuiKey_GamepadDpadDown, false)
+                    || ImGui::IsKeyPressed(ImGuiKey_DownArrow, false);
+                const bool up = ImGui::IsKeyPressed(ImGuiKey_GamepadDpadUp, false)
+                    || ImGui::IsKeyPressed(ImGuiKey_UpArrow, false);
+                if (focused && down && index == int(all.size()) - 1 && !all.empty())
+                    s_focusIndex = 0;
+                else if (focused && up && index == 0 && !all.empty())
+                    s_focusIndex = int(all.size()) - 1;
                 const float mid = (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f;
                 const ImVec2 i0(pos.x + kSpaceS * s, mid - icon * 0.5f), i1(i0.x + icon, i0.y + icon);
                 if (ImTextureData* tex = AchievementIcon(a.imageId))
