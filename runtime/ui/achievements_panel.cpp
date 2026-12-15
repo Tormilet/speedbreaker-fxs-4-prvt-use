@@ -6,7 +6,7 @@
 // count and the gamerscore, with a bar; then one row per achievement, its
 // icon and name, its gamerscore in the accent once unlocked, dimmed before;
 // at the bottom what the row under the cursor is for and when it unlocked.
-// B or Esc goes back to the page. Drawn inside the settings window, as the
+// Back, B or Esc returns to the page. Drawn inside the settings window, as the
 // update dialog is (a popup there: the menu's B is the panel's meanwhile).
 #include <stdafx.h>
 #include "ui.h"
@@ -103,9 +103,9 @@ namespace ui
         ImGui::PopStyleVar();
         ImGui::Dummy(ImVec2(0, kSpaceXS * s));
 
-        // The list, scrolling; the footer (up to three lines of text and the legend) below it.
+        // Keep three lines for the description and date, plus the button row.
         const float line = ImGui::GetTextLineHeightWithSpacing();
-        const float footer = line * 4.0f + kSpaceS * s + ImGui::GetStyle().ItemSpacing.y * 2;
+        const float footer = line * 3.0f + ImGui::GetFrameHeight() + kSpaceS * s + ImGui::GetStyle().ItemSpacing.y * 2;
         const float rowHeight = 44.0f * s;
         const float icon = 34.0f * s;
         if (ImGui::BeginChild("list", ImVec2(0, -footer), ImGuiChildFlags_NavFlattened))
@@ -182,12 +182,17 @@ namespace ui
             ImGui::TextDisabled(" ");
             ImGui::TextDisabled(" ");
         }
+        // Keep navigation in the list, even if a click on Back is dragged off.
+        ButtonRowAtBottom();
+        ImGui::PushItemFlag(ImGuiItemFlags_NoNav | ImGuiItemFlags(ImGuiItemFlags_NoFocus), true);
+        const bool back = ImGui::Button("Back");
+        ImGui::PopItemFlag();
+        ImGui::SameLine();
         const char* legend = "D-pad: choose   B: back";
         ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - ImGui::CalcTextSize(legend).x));
-        ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY(), ImGui::GetWindowHeight() - ImGui::GetStyle().WindowPadding.y - line));
         ImGui::TextDisabled("%s", legend);
 
-        if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) || ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+        if (back || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) || ImGui::IsKeyPressed(ImGuiKey_Escape, false))
         {
             ImGui::CloseCurrentPopup();
             ForgetAchievementsPanel();
