@@ -13,11 +13,9 @@
 //   - Kept in <user data>/achievements.txt, for every profile at once, as
 //     the 360 kept them per gamer, not per save. Settings > Achievements
 //     shows them and resets them (a new career earns them again).
-//   - Career sync (Settings > Achievements > Sync from Career): a career
-//     loaded with rivals already beaten (from before this build, or an
-//     imported 360 save) earns theirs from player 0's Blacklist spot
-//     (CareerSettings +0xB8), as the game works the ids out from it.
-//     Razor's needs the final race itself.
+//   - Sync from Career is a one-time import confirmed in Settings. It
+//     uses player 0's Blacklist spot (CareerSettings +0xB8). Only the
+//     game itself can award Razor's achievement.
 #pragma once
 #include <cstdint>
 #include <span>
@@ -37,8 +35,12 @@ namespace achievements
     // for player `userIndex`.
     void WriteFromGame(uint32_t userIndex, uint32_t id);
 
-    // Main thread, every frame (ui::BeginFrame): pending saves and career sync.
-    void Tick();
+    // UI thread. Retry a failed save even after leaving the menu.
+    void RetryPendingSave();
+
+    // Show what is missing, then apply only the preview the player confirmed.
+    CareerPreview CurrentCareer();
+    int SyncFromCareer(const CareerPreview& confirmed);
 
     // The SPA (empty without one: no achievements shown).
     const Spa& Data();

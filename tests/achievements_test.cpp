@@ -175,32 +175,30 @@ namespace
         CHECK(achievements::BeatenFromBin(-1) == 0);
     }
 
-    void TestCareerSync()
+    void TestCareerPreview()
     {
-        achievements::CareerSync sync;
-        CHECK(!sync.Observe(7));
-        CHECK(sync.Observe(7));
-        CHECK(!sync.Observe(7));
-        sync.Hold(7);  // Reset while the same career is active.
-        CHECK(!sync.Observe(7));
-        CHECK(!sync.Observe(-1));
-        CHECK(!sync.Observe(7));
-        CHECK(!sync.Observe(7));
-        CHECK(!sync.Observe(6));
-        CHECK(!sync.Observe(7));
-        CHECK(!sync.Observe(7));
-        sync = {};  // The game accepted a profile with the same spot.
-        CHECK(!sync.Observe(7));
-        CHECK(!sync.Observe(0));
-        CHECK(!sync.Observe(7));
-        CHECK(sync.Observe(7));
-        CHECK(!sync.Observe(7));
-        CHECK(!sync.Observe(6));
-        CHECK(sync.Observe(6));
-        CHECK(!sync.Observe(5));
-        sync.Hold(5);  // Reset between two polls.
-        CHECK(!sync.Observe(5));
-        CHECK(!sync.Observe(5));
+        using namespace achievements;
+        Spa spa;
+        for (uint16_t id = 1; id <= 15; ++id)
+        {
+            Achievement a;
+            a.id = id;
+            spa.achievements.push_back(a);
+        }
+        CHECK(Preview(0, 7, spa, {}).missing.none());
+        for (int bin : { -1, 0, 15, 16, 255 })
+            CHECK(Preview(1, bin, spa, {}).missing.none());
+        const CareerPreview eight = Preview(1, 7, spa, {});
+        CHECK(eight.missing.count() == 8 && eight.missing[1] && eight.missing[8]);
+        CHECK(eight != Preview(2, 7, spa, {}));
+        CHECK(eight != Preview(1, 6, spa, {}));
+        CHECK(Preview(1, 1, spa, {}).missing.count() == 14);
+        const std::vector<Unlock> unlocked{ { 1, 100 }, { 8, 200 }, { 15, 300 }, { 60000, 400 } };
+        const CareerPreview six = Preview(1, 7, spa, unlocked);
+        CHECK(six.missing.count() == 6 && !six.missing[1] && !six.missing[8]);
+        CHECK(Preview(1, 14, spa, unlocked).missing.none());
+        spa.achievements.erase(spa.achievements.begin() + 1);
+        CHECK(Preview(1, 7, spa, unlocked).missing.count() == 5);
     }
 
     void TestStore()
@@ -278,7 +276,7 @@ int main()
     TestLocales();
     TestResource();
     TestBin();
-    TestCareerSync();
+    TestCareerPreview();
     TestStore();
     TestChime();
     TestRealFile();

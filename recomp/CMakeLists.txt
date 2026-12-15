@@ -1,6 +1,6 @@
 # Compiles XenonRecomp's output (../ppc, generated from the user's own XEX and
 # never committed) into a static library. Regenerate ppc/ with:
-#   python3 scripts/recompile_usa.py
+#   tools/XenonRecomp/build/XenonRecomp/XenonRecomp config/nfsmw.toml tools/XenonRecomp/XenonUtils/ppc_context.h
 set(ROOT ${CMAKE_CURRENT_SOURCE_DIR}/..)
 # Built from the top-level CMakeLists.txt.
 file(GLOB PPC_SOURCES ${ROOT}/ppc/*.cpp)

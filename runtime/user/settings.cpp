@@ -716,16 +716,12 @@ namespace settings
             // Achievements (game/achievements.h)
             { .id = Id::AchievementNotifications, .category = Category::Achievements, .type = Type::Bool, .apply = Apply::Live,
               .table = "achievements", .key = "notifications", .label = "Notifications",
-              .description = "Show each achievement as it unlocks, at the bottom of the screen. Off: they still unlock, quietly.",
+              .description = "Show a notification when you earn an achievement. Turning this off keeps your progress.",
               .env = "NFSMW_ACHIEVEMENT_NOTIFICATIONS", .defaultValue = 1 },
             { .id = Id::AchievementSound, .category = Category::Achievements, .type = Type::Bool, .apply = Apply::Live,
               .table = "achievements", .key = "sound", .label = "Notification Sound",
-              .description = "A soft water drop as each notification opens, a smaller one as it closes, at the Master Volume (none while muted).",
+              .description = "Play a soft chime when an achievement notification opens and closes. It follows Master Volume.",
               .env = "NFSMW_ACHIEVEMENT_SOUND", .defaultValue = 1 },
-            { .id = Id::AchievementSync, .category = Category::Achievements, .type = Type::Bool, .apply = Apply::Live,
-              .table = "achievements", .key = "sync_from_career", .label = "Sync from Career",
-              .description = "A career loaded with Blacklist rivals already beaten unlocks their achievements. Razor's needs the final race itself.",
-              .env = "NFSMW_ACHIEVEMENT_SYNC", .defaultValue = 1 },
         };
         static_assert(std::size(kOptions) == kCount, "one row per settings::Id");
 
@@ -1854,6 +1850,9 @@ namespace settings
                 for (auto&& [key, node] : *table)
                 {
                     std::string name = std::format("{}.{}", tableKey.str(), key.str());
+                    // Earlier builds saved a switch. Importing now requires a menu action.
+                    if (name == "achievements.sync_from_career")
+                        continue;
                     if (tableKey.str() == kAppTable && key.str() == kRefreshNoticesKey)
                     {
                         if (auto v = node.as_string())

@@ -1093,8 +1093,7 @@ namespace ui
             NotATap();
         // The update check at startup: due yet? Its toast, once no panel is up.
         update::Tick();
-        // The achievements' career sync (game/achievements.h).
-        achievements::Tick();
+        achievements::RetryPendingSave();
         bool perf = settings::GetBool(settings::Id::PerformanceOverlay);
         std::string toastText;
         {

@@ -10,7 +10,6 @@
 #include <user/paths.h>
 #include <user/settings.h>
 
-#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <deque>
@@ -18,19 +17,6 @@
 #include <iterator>
 #include <mutex>
 #include <optional>
-
-namespace
-{
-    // One bit is enough. Poll only the latest active profile on the UI thread.
-    std::atomic<bool> s_profileLoaded{ false };
-}
-
-// The game's successful player 0 load path, after the profile was accepted.
-// Directory enumeration, opening a file and failed reads must not trigger this.
-void AchievementProfileLoaded()
-{
-    s_profileLoaded.store(true, std::memory_order_release);
-}
 
 namespace achievements
 {
@@ -46,8 +32,7 @@ namespace achievements
         std::deque<uint16_t> s_notifications;
         std::optional<std::chrono::steady_clock::time_point> s_retryAt;  // under s_mutex
 
-        CareerSync s_sync;  // UI thread only
-        std::chrono::steady_clock::time_point s_nextPoll{};
+        std::chrono::steady_clock::time_point s_nextSaveCheck{};
 
         std::filesystem::path StorePath()
         {
@@ -105,17 +90,20 @@ namespace achievements
             return a ? a->name.c_str() : "?";
         }
 
-        // Player 0's Blacklist spot, or -1 while there's no profile to read.
-        int ReadBin()
+        // Only while the player is viewing the page or confirming an import.
+        // Under s_mutex, so a live award invalidates an out-of-date preview.
+        CareerPreview ReadCareerLocked()
         {
             uint8_t* base = g_memory.base;
+            if (!base)
+                return {};
             const uint32_t db = PPC_LOAD_U32(region::Addr(kFeDatabase));
-            if (db < 0x80000000u)  // null, or not yet a heap pointer
-                return -1;
+            if (db < 0x80000000u || db > UINT32_MAX - 0x13)
+                return {};
             const uint32_t player = PPC_LOAD_U32(db + 0x10);
-            if (player < 0x80000000u)
-                return -1;
-            return PPC_LOAD_U8(player + kCurrentBin);
+            if (player < 0x80000000u || player > UINT32_MAX - kCurrentBin)
+                return {};
+            return Preview(player, PPC_LOAD_U8(player + kCurrentBin), s_spa, s_unlocks);
         }
     }
 
@@ -176,52 +164,41 @@ namespace achievements
         }
     }
 
-    void Tick()
+    void RetryPendingSave()
     {
         const auto now = std::chrono::steady_clock::now();
-        if (now < s_nextPoll)
+        if (now < s_nextSaveCheck)
             return;
-        s_nextPoll = now + std::chrono::milliseconds(500);
-        // Retry the latest list, including any Reset since the failure.
-        // Saving game awards must also work with career imports disabled.
+        s_nextSaveCheck = now + std::chrono::milliseconds(500);
+        std::lock_guard lock(s_mutex);
+        if (s_retryAt && now >= *s_retryAt)
+            SaveLocked();
+    }
+
+    CareerPreview CurrentCareer()
+    {
+        std::lock_guard lock(s_mutex);
+        return ReadCareerLocked();
+    }
+
+    int SyncFromCareer(const CareerPreview& confirmed)
+    {
+        int added = 0;
         {
             std::lock_guard lock(s_mutex);
-            if (s_retryAt && now >= *s_retryAt)
+            if (confirmed.missing.none() || confirmed != ReadCareerLocked())
+                return 0;
+            const bool single = confirmed.missing.count() == 1;
+            for (uint16_t id = 1; id < confirmed.missing.size(); ++id)
+                if (confirmed.missing[id] && UnlockLocked(id, single))
+                    ++added;
+            if (added)
                 SaveLocked();
         }
-        if (s_spa.achievements.empty())
-            return;
-        const bool loaded = s_profileLoaded.exchange(false, std::memory_order_acquire);
-        const bool enabled = settings::GetBool(settings::Id::AchievementSync);
-        if (loaded || !enabled)
-            s_sync = {};
-        if (loaded)
-            fprintf(stderr, "[achievements] player 0 profile loaded (career sync %s)\n", enabled ? "on" : "off");
-        if (!enabled)
-            return;
-        const int bin = ReadBin();
-        if (!s_sync.Observe(bin))
-            return;
-        const int beaten = BeatenFromBin(bin);
-        if (beaten <= 0)
-            return;
-        std::vector<uint16_t> added;
-        {
-            std::lock_guard lock(s_mutex);
-            for (int id = 1; id <= beaten; id++)
-                if (s_spa.Find(id) && UnlockLocked(uint16_t(id), false))
-                    added.push_back(uint16_t(id));
-            if (added.empty())
-                return;
-            // One earned: its own notification. More: one line for them all.
-            if (added.size() == 1 && settings::GetBool(settings::Id::AchievementNotifications))
-                s_notifications.push_back(added[0]);
-            SaveLocked();
-        }
-        fprintf(stderr, "[achievements] career sync: Blacklist spot %d, %d rivals beaten: %zu unlocked (%u..%u)\n", bin,
-            beaten, added.size(), added.front(), added.back());
-        if (added.size() > 1 && settings::GetBool(settings::Id::AchievementNotifications))
-            ui::Toast(std::to_string(added.size()) + " achievements unlocked from your career's Blacklist progress");
+        fprintf(stderr, "[achievements] manual career sync: Blacklist spot %d, %d unlocked\n", confirmed.bin, added);
+        if (added > 1 && settings::GetBool(settings::Id::AchievementNotifications))
+            ui::Toast(std::to_string(added) + " achievements unlocked from your career's Blacklist progress");
+        return added;
     }
 
     const Spa& Data()
@@ -267,10 +244,6 @@ namespace achievements
         fprintf(stderr, "[achievements] reset: %zu forgotten\n", s_unlocks.size());
         s_unlocks.clear();
         s_notifications.clear();
-        // Forget any load pending before Reset. Wait for another successful
-        // load or a new stable spot before importing the career again.
-        s_profileLoaded.exchange(false, std::memory_order_acquire);
-        s_sync.Hold(ReadBin());
         SaveLocked();
     }
 

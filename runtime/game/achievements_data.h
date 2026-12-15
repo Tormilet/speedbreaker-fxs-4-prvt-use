@@ -10,6 +10,7 @@
 //   - the file that keeps what was unlocked (achievements.txt).
 #pragma once
 #include <algorithm>
+#include <bitset>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -210,39 +211,6 @@ namespace achievements
         return std::min(15 - bin, 14);
     }
 
-    // Two consecutive polls must agree. Keep the last confirmed spot
-    // through unavailable or transient values. A successful profile load
-    // starts a fresh observation even at the same Blacklist spot.
-    class CareerSync
-    {
-        int confirmed = -1;
-        int candidate = -1;
-
-    public:
-        void Hold(int bin)
-        {
-            candidate = -1;
-            if (bin >= 1 && bin <= 15)
-                confirmed = bin;
-        }
-
-        bool Observe(int bin)
-        {
-            if (bin < 1 || bin > 15 || bin == confirmed)
-            {
-                candidate = -1;
-                return false;
-            }
-            if (candidate != bin)
-            {
-                candidate = bin;
-                return false;
-            }
-            Hold(bin);
-            return true;
-        }
-    };
-
     // achievements.txt: one "<id> <unix seconds>" line per unlocked
     // achievement; '#' starts a comment. Unknown or repeated ids are kept
     // as they are read (the first time wins).
@@ -251,6 +219,31 @@ namespace achievements
         uint16_t id = 0;
         int64_t time = 0;
     };
+
+    // The exact set the player is about to import. Bit i names achievement i.
+    // The final race is never inferred from a Blacklist spot.
+    struct CareerPreview
+    {
+        uint32_t player = 0;
+        int bin = -1;
+        std::bitset<15> missing;
+        bool operator==(const CareerPreview&) const = default;
+    };
+
+    inline CareerPreview Preview(uint32_t player, int bin, const Spa& spa, std::span<const Unlock> unlocked)
+    {
+        if (!player)
+            return {};
+        CareerPreview result{ player, bin, {} };
+        for (int id = 1; id <= BeatenFromBin(bin); ++id)
+            if (spa.Find(id))
+                result.missing.set(id);
+        for (const Unlock& u : unlocked)
+            if (u.id < result.missing.size())
+                result.missing.reset(u.id);
+        return result;
+    }
+
     inline std::vector<Unlock> ParseStore(std::string_view text)
     {
         std::vector<Unlock> out;

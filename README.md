@@ -532,11 +532,12 @@ description and unlock date. Achievements are shared across careers in `achievem
 user data folder. Notifications and Notification Sound are on by default and the sound follows
 Master Volume.
 
-Sync from Career (On) uses your Blacklist position to unlock achievements for rivals you already
-beat. Razor's achievement still requires the final race. Reset Achievements asks twice and clears the list
-for all careers without changing your saves. With sync on, loading a career can restore those
-achievements. On USA TU1 this also works when you reload the same profile at the same spot.
-Switch sync off before resetting to earn achievements only as you play.
+Sync from Career adds missing achievements for rivals you have already beaten. Load the career
+you want to use, choose Sync from Career and confirm within four seconds. This runs once. It
+keeps your other achievements and uses the time of the import for new ones. Razor's achievement
+still requires the final race. Reset Achievements clears the shared list for all careers after
+confirmation and leaves your saves alone. Loading a profile will never import achievements on
+its own.
 
 **Audio:** Master Volume (100%), Mute (Off), Mute in Background (Off), which silences the
 game while its window isn't in front, and 7.1 Speakers (Off). The game's sound is 5.1, so on a
@@ -885,10 +886,9 @@ tools/extract-xiso/build/extract-xiso -d game/files -x /path/to/your-backup.iso
 shasum -a 256 game/files/default.xex
 # must print aebdf3c14d1e4e4ed2c130d94bc1a0e97bd6d5bf39bdfdef33c3909c9cc4ba4c
 
-# Translate the USA disc into C++ (writes ppc/). Rerun this for existing builds.
-# The script adds config/achievements-usa.toml for same-spot reloads after Reset.
-# Running XenonRecomp on config/nfsmw.toml alone omits that hook.
-python3 scripts/recompile_usa.py
+# Translate the game's code into C++ (writes ppc/).
+mkdir -p ppc
+tools/XenonRecomp/build/XenonRecomp/XenonRecomp config/nfsmw.toml tools/XenonRecomp/XenonUtils/ppc_context.h
 
 # Optional, for the European (PAL) Spanish disc too: its own code, beside the USA's (the build
 # links it when ppc-pal-es/ is there; -DSB_PAL_ES=OFF leaves it out and refuses that disc).

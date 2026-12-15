@@ -1,6 +1,0 @@
-# USA TU1 only. The save loader accepted player 0's profile and set the
-# front-end flags. Failed loads and the other players take different branches.
-[[midasm_hook]]
-name = "AchievementProfileLoaded"
-address = 0x8228C5FC
-registers = []
